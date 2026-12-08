@@ -1,0 +1,416 @@
+// =============================================================================
+// UniHelp — Esquema de base de datos (Prisma ORM + PostgreSQL)
+// Tarea B2.01 — PLAN_DESARROLLO.md
+//
+// Fuentes de diseño:
+//   - matriz_actores.md          (actores, permisos y conflictos resueltos)
+//   - PROPUESTA_ARQUITECTURA.MD  (cliente-servidor por capas, monolito modular)
+//   - PROPUESTA_STACK.MD         (Node.js + Express + TypeScript, PostgreSQL, Prisma)
+//
+// Convenciones:
+//   - Modelos en PascalCase (singular, español, sin tildes ni "ñ").
+//   - Campos en camelCase; tablas y columnas en snake_case mediante @map/@@map.
+//   - Ningún registro de negocio se elimina físicamente: se usa baja lógica
+//     (estado/activo) y las relaciones usan onDelete: Restrict por defecto.
+//
+// Reglas que Prisma no puede expresar en este archivo y que están definidas
+// como SQL personalizado en la migración inicial (migrations/*_init):
+//   - Índice único parcial: un recurso solo puede tener UN detalle de préstamo
+//     en estado ACTIVO (no se presta el mismo recurso a dos personas).
+//   - Índice único parcial: una asignación vigente por (laboratorio, encargado).
+//   - CHECK: quien revisa (aprueba/rechaza) un préstamo no puede ser quien lo
+//     solicitó (Conflicto 1 — segregación de funciones).
+//   - CHECK: un préstamo RECHAZADO debe tener motivo de rechazo.
+//   - CHECK: solo ESTUDIANTE o DOCENTE pueden figurar como rol solicitante.
+//   - CHECK: coherencia de fechas, montos no negativos y fila única de configuración.
+//   - Datos iniciales: los 6 roles del sistema y la configuración por defecto.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// Enumeraciones
+// -----------------------------------------------------------------------------
+
+/// Roles del sistema (matriz_actores.md §1).
+enum RolCodigo {
+  ESTUDIANTE
+  DOCENTE
+  ENCARGADO_LAB
+  ADMINISTRADOR
+  AUDITOR
+  SOPORTE_TECNICO
+}
+
+/// Estado de la cuenta. BLOQUEADO lo aplica el sistema (mora) o el Administrador (Conflicto 6).
+enum EstadoUsuario {
+  ACTIVO
+  INACTIVO
+  BLOQUEADO
+}
+
+/// Estado físico/operativo de un recurso del inventario.
+enum EstadoRecurso {
+  DISPONIBLE
+  PRESTADO
+  EN_REPARACION
+  PERDIDO
+  DADO_DE_BAJA
+}
+
+/// Ciclo de vida de una orden de préstamo.
+/// PENDIENTE -> ACTIVO -> (VENCIDO) -> COMPLETADO | PENDIENTE -> RECHAZADO | PENDIENTE -> CANCELADO
+enum EstadoPrestamo {
+  PENDIENTE
+  ACTIVO
+  VENCIDO
+  COMPLETADO
+  RECHAZADO
+  CANCELADO
+}
+
+/// Estado de cada recurso dentro de una orden de préstamo (Conflicto 4 usa DetallePrestamo ACTIVO).
+enum EstadoDetallePrestamo {
+  PENDIENTE
+  ACTIVO
+  DEVUELTO
+  RECHAZADO
+  CANCELADO
+}
+
+/// Condición en la que se devuelve un recurso (E5.03).
+enum CondicionRecurso {
+  BUENO
+  DANADO
+  PERDIDO
+}
+
+/// Estado de una mora generada por devolución tardía.
+enum EstadoMora {
+  PENDIENTE
+  PAGADA
+  CONDONADA
+}
+
+/// Tipo de incidencia sobre un recurso.
+enum TipoIncidencia {
+  DANO
+  PERDIDA
+  MANTENIMIENTO
+}
+
+/// Estado de una incidencia gestionada por Soporte Técnico (Conflicto 9).
+enum EstadoIncidencia {
+  ABIERTA
+  EN_PROCESO
+  CERRADA
+}
+
+// -----------------------------------------------------------------------------
+// Usuarios y roles
+// -----------------------------------------------------------------------------
+
+/// Cuenta de usuario del sistema. Puede tener uno o varios roles (Conflicto 3).
+model Usuario {
+  id                  Int           @id @default(autoincrement())
+  nombre              String        @db.VarChar(100)
+  apellido            String        @db.VarChar(100)
+  /// Se almacena normalizado en minúsculas desde la capa de servicios.
+  correo              String        @unique @db.VarChar(150)
+  contrasenaHash      String        @map("contrasena_hash") @db.VarChar(255)
+  telefono            String?       @db.VarChar(20)
+  /// Matrícula del estudiante o número de empleado.
+  codigoInstitucional String?       @unique @map("codigo_institucional") @db.VarChar(30)
+  estado              EstadoUsuario @default(ACTIVO)
+  motivoBloqueo       String?       @map("motivo_bloqueo") @db.VarChar(255)
+  ultimoAcceso        DateTime?     @map("ultimo_acceso")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  roles                       UsuarioRol[]
+  laboratoriosAsignados       LaboratorioEncargado[]
+  prestamosSolicitados        Prestamo[]             @relation("PrestamoSolicitante")
+  prestamosRevisados          Prestamo[]             @relation("PrestamoRevisor")
+  devolucionesRecibidas       Prestamo[]             @relation("PrestamoReceptor")
+  moras                       Mora[]
+  incidenciasReportadas       Incidencia[]           @relation("IncidenciaReportadaPor")
+  incidenciasResponsable      Incidencia[]           @relation("IncidenciaResponsable")
+  registrosAuditoria          Auditoria[]
+  configuracionesActualizadas ConfiguracionSistema[]
+
+  @@index([estado])
+  @@map("usuarios")
+}
+
+/// Catálogo de roles. Sus filas se insertan en la migración inicial.
+model Rol {
+  id          Int       @id @default(autoincrement())
+  codigo      RolCodigo @unique
+  nombre      String    @unique @db.VarChar(60)
+  descripcion String?   @db.VarChar(255)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  usuarios UsuarioRol[]
+
+  @@map("roles")
+}
+
+/// Asignación de roles a usuarios (relación N:M).
+model UsuarioRol {
+  usuarioId       Int      @map("usuario_id")
+  rolId           Int      @map("rol_id")
+  fechaAsignacion DateTime @default(now()) @map("fecha_asignacion")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  rol     Rol     @relation(fields: [rolId], references: [id], onDelete: Restrict)
+
+  @@id([usuarioId, rolId])
+  @@index([rolId])
+  @@map("usuarios_roles")
+}
+
+// -----------------------------------------------------------------------------
+// Laboratorios, categorías y recursos
+// -----------------------------------------------------------------------------
+
+/// Laboratorio o espacio físico que custodia recursos.
+model Laboratorio {
+  id          Int      @id @default(autoincrement())
+  codigo      String   @unique @db.VarChar(20)
+  nombre      String   @unique @db.VarChar(120)
+  ubicacion   String?  @db.VarChar(200)
+  descripcion String?
+  activo      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  encargados LaboratorioEncargado[]
+  recursos   Recurso[]
+  prestamos  Prestamo[]
+
+  @@map("laboratorios")
+}
+
+/// Historial de asignaciones de Encargados a laboratorios (Conflictos 2 y 8).
+/// Asignación vigente = fechaFin IS NULL (única por laboratorio y usuario, ver migración).
+model LaboratorioEncargado {
+  id              Int       @id @default(autoincrement())
+  laboratorioId   Int       @map("laboratorio_id")
+  usuarioId       Int       @map("usuario_id")
+  fechaAsignacion DateTime  @default(now()) @map("fecha_asignacion")
+  fechaFin        DateTime? @map("fecha_fin")
+
+  laboratorio Laboratorio @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([laboratorioId])
+  @@index([usuarioId])
+  @@map("laboratorios_encargados")
+}
+
+/// Categoría de recurso (laptops, proyectores, cables, herramientas, etc.).
+model Categoria {
+  id          Int      @id @default(autoincrement())
+  nombre      String   @unique @db.VarChar(80)
+  descripcion String?  @db.VarChar(255)
+  activo      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  recursos Recurso[]
+
+  @@map("categorias")
+}
+
+/// Recurso físico del inventario. Pertenece a un laboratorio y a una categoría.
+/// La baja es lógica: estado DADO_DE_BAJA + fechaBaja + motivoBaja.
+model Recurso {
+  id               Int           @id @default(autoincrement())
+  codigoInterno    String        @unique @map("codigo_interno") @db.VarChar(30)
+  nombre           String        @db.VarChar(150)
+  descripcion      String?
+  numeroSerie      String?       @unique @map("numero_serie") @db.VarChar(100)
+  marca            String?       @db.VarChar(80)
+  modelo           String?       @db.VarChar(80)
+  imagenUrl        String?       @map("imagen_url") @db.VarChar(500)
+  estado           EstadoRecurso @default(DISPONIBLE)
+  laboratorioId    Int           @map("laboratorio_id")
+  categoriaId      Int           @map("categoria_id")
+  fechaAdquisicion DateTime?     @map("fecha_adquisicion") @db.Date
+  fechaBaja        DateTime?     @map("fecha_baja")
+  motivoBaja       String?       @map("motivo_baja") @db.VarChar(255)
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  laboratorio      Laboratorio       @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
+  categoria        Categoria         @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  detallesPrestamo DetallePrestamo[]
+  incidencias      Incidencia[]
+
+  @@index([laboratorioId])
+  @@index([categoriaId])
+  @@index([estado])
+  @@map("recursos")
+}
+
+// -----------------------------------------------------------------------------
+// Préstamos, devoluciones y mora
+// -----------------------------------------------------------------------------
+
+/// Orden de préstamo de uno o varios recursos de UN mismo laboratorio
+/// (así un único Encargado del laboratorio puede aprobarla).
+model Prestamo {
+  id                      Int            @id @default(autoincrement())
+  solicitanteId           Int            @map("solicitante_id")
+  /// Rol bajo el que se hizo la solicitud (Conflicto 3). Solo ESTUDIANTE o DOCENTE.
+  rolSolicitante          RolCodigo      @map("rol_solicitante")
+  laboratorioId           Int            @map("laboratorio_id")
+  estado                  EstadoPrestamo @default(PENDIENTE)
+  proposito               String?        @db.VarChar(255)
+  fechaSolicitud          DateTime       @default(now()) @map("fecha_solicitud")
+  fechaDevolucionEsperada DateTime       @map("fecha_devolucion_esperada")
+  /// Encargado/Administrador que aprobó o rechazó. Nunca igual al solicitante (Conflicto 1).
+  revisadoPorId           Int?           @map("revisado_por_id")
+  fechaRevision           DateTime?      @map("fecha_revision")
+  motivoRechazo           String?        @map("motivo_rechazo") @db.VarChar(500)
+  fechaDevolucionReal     DateTime?      @map("fecha_devolucion_real")
+  /// Encargado que registró la devolución (Conflicto 8: historial de gestión).
+  recibidoPorId           Int?           @map("recibido_por_id")
+  observaciones           String?
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
+
+  solicitante Usuario           @relation("PrestamoSolicitante", fields: [solicitanteId], references: [id], onDelete: Restrict)
+  revisadoPor Usuario?          @relation("PrestamoRevisor", fields: [revisadoPorId], references: [id], onDelete: Restrict)
+  recibidoPor Usuario?          @relation("PrestamoReceptor", fields: [recibidoPorId], references: [id], onDelete: Restrict)
+  laboratorio Laboratorio       @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
+  detalles    DetallePrestamo[]
+  mora        Mora?
+
+  @@index([solicitanteId])
+  @@index([laboratorioId, estado])
+  @@index([estado, fechaDevolucionEsperada])
+  @@map("prestamos")
+}
+
+/// Recurso incluido en una orden de préstamo y su condición al devolverse.
+model DetallePrestamo {
+  id                      Int                   @id @default(autoincrement())
+  prestamoId              Int                   @map("prestamo_id")
+  recursoId               Int                   @map("recurso_id")
+  estado                  EstadoDetallePrestamo @default(PENDIENTE)
+  condicionDevolucion     CondicionRecurso?     @map("condicion_devolucion")
+  fechaDevolucion         DateTime?             @map("fecha_devolucion")
+  observacionesDevolucion String?               @map("observaciones_devolucion")
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+
+  prestamo    Prestamo     @relation(fields: [prestamoId], references: [id], onDelete: Cascade)
+  recurso     Recurso      @relation(fields: [recursoId], references: [id], onDelete: Restrict)
+  incidencias Incidencia[]
+
+  @@unique([prestamoId, recursoId])
+  @@index([recursoId, estado])
+  @@map("detalles_prestamo")
+}
+
+/// Mora generada automáticamente por el sistema al devolver con retraso (Conflicto 5).
+/// Una mora PENDIENTE impide crear nuevas solicitudes (E5.01).
+model Mora {
+  id              Int        @id @default(autoincrement())
+  prestamoId      Int        @unique @map("prestamo_id")
+  usuarioId       Int        @map("usuario_id")
+  diasRetraso     Int        @map("dias_retraso")
+  montoPorDia     Decimal    @map("monto_por_dia") @db.Decimal(10, 2)
+  montoTotal      Decimal    @map("monto_total") @db.Decimal(10, 2)
+  estado          EstadoMora @default(PENDIENTE)
+  fechaGeneracion DateTime   @default(now()) @map("fecha_generacion")
+  fechaResolucion DateTime?  @map("fecha_resolucion")
+  observaciones   String?
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  prestamo Prestamo @relation(fields: [prestamoId], references: [id], onDelete: Restrict)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, estado])
+  @@map("moras")
+}
+
+// -----------------------------------------------------------------------------
+// Incidencias, auditoría y configuración
+// -----------------------------------------------------------------------------
+
+/// Incidencia por daño/pérdida/mantenimiento. La abre el Encargado y la
+/// gestiona y cierra Soporte Técnico (Conflicto 9).
+model Incidencia {
+  id                Int              @id @default(autoincrement())
+  recursoId         Int              @map("recurso_id")
+  detallePrestamoId Int?             @map("detalle_prestamo_id")
+  tipo              TipoIncidencia
+  estado            EstadoIncidencia @default(ABIERTA)
+  descripcion       String
+  diagnostico       String?
+  reportadoPorId    Int              @map("reportado_por_id")
+  responsableId     Int?             @map("responsable_id")
+  fechaReporte      DateTime         @default(now()) @map("fecha_reporte")
+  fechaCierre       DateTime?        @map("fecha_cierre")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  recurso         Recurso          @relation(fields: [recursoId], references: [id], onDelete: Restrict)
+  detallePrestamo DetallePrestamo? @relation(fields: [detallePrestamoId], references: [id], onDelete: Restrict)
+  reportadoPor    Usuario          @relation("IncidenciaReportadaPor", fields: [reportadoPorId], references: [id], onDelete: Restrict)
+  responsable     Usuario?         @relation("IncidenciaResponsable", fields: [responsableId], references: [id], onDelete: Restrict)
+
+  @@index([recursoId])
+  @@index([estado])
+  @@map("incidencias")
+}
+
+/// Bitácora de auditoría (solo inserción). No tiene updatedAt a propósito.
+/// La inmutabilidad a nivel de BD (trigger que bloquea UPDATE/DELETE),
+/// el servicio y el middleware se implementan en la tarea F6.03.
+model Auditoria {
+  id        Int      @id @default(autoincrement())
+  /// Nulo para eventos del sistema o intentos de login con usuario inexistente.
+  usuarioId Int?     @map("usuario_id")
+  accion    String   @db.VarChar(60)
+  entidad   String   @db.VarChar(60)
+  entidadId String?  @map("entidad_id") @db.VarChar(60)
+  detalles  Json?
+  ip        String?  @db.VarChar(45)
+  userAgent String?  @map("user_agent") @db.VarChar(255)
+  fecha     DateTime @default(now())
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId])
+  @@index([entidad, entidadId])
+  @@index([fecha])
+  @@map("auditoria")
+}
+
+/// Parámetros globales del sistema (fila única id = 1), editables por el Administrador.
+model ConfiguracionSistema {
+  id                          Int      @id @default(1)
+  diasMaxPrestamoEstudiante   Int      @default(3) @map("dias_max_prestamo_estudiante")
+  diasMaxPrestamoDocente      Int      @default(7) @map("dias_max_prestamo_docente")
+  maxRecursosPorPrestamo      Int      @default(5) @map("max_recursos_por_prestamo")
+  diasGracia                  Int      @default(0) @map("dias_gracia")
+  montoMoraPorDia             Decimal  @default(1.00) @map("monto_mora_por_dia") @db.Decimal(10, 2)
+  horasRecordatorioDevolucion Int      @default(24) @map("horas_recordatorio_devolucion")
+  notificacionesActivas       Boolean  @default(true) @map("notificaciones_activas")
+  actualizadoPorId            Int?     @map("actualizado_por_id")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
+
+  actualizadoPor Usuario? @relation(fields: [actualizadoPorId], references: [id], onDelete: SetNull)
+
+  @@map("configuracion_sistema")
+}

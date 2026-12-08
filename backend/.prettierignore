@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+package-lock.json
+# Archivos de B2.01 que no deben reformatearse automáticamente
+prisma/migrations
+prisma/scripts

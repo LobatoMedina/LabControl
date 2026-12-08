@@ -1,0 +1,37 @@
+# =============================================================================
+# UniHelp — Exclusiones del contexto de build de Docker (contexto = raíz del repo)
+# =============================================================================
+
+# Dependencias y compilados: se instalan/generan DENTRO de la imagen
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/.vite
+**/*.tsbuildinfo
+
+# Secretos: nunca dentro de una imagen (las variables llegan en tiempo de ejecución)
+**/.env
+**/.env.*
+!.env.example
+
+# Control de versiones, editores y herramientas
+.git
+.gitignore
+.idea
+.vscode
+.claude
+herramientas-claude
+
+# Documentación (no se necesita para construir)
+docs
+*.md
+*.MD
+
+# Logs y sistema operativo
+**/*.log
+**/.DS_Store
+**/Thumbs.db
+
+# Los propios archivos de Docker Compose
+docker-compose*.yml

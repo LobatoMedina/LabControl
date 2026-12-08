@@ -1,0 +1,117 @@
+# =============================================================================
+# UniHelp — Entorno de DESARROLLO con Docker Compose (Tarea A1.02)
+#
+#   cp .env.example .env
+#   docker compose up -d --build
+#   docker compose ps                      # los 3 servicios deben estar "Up"/"healthy"
+#   curl http://localhost:3000/api/salud   # {"data":{"estado":"ok"}}
+#
+# Las variables se leen del archivo .env de la raíz (interpolación ${...} y env_file).
+# La configuración de producción (etapas "produccion" de los Dockerfiles) se completa en K11.03.
+# =============================================================================
+name: unihelp
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL 16 (imagen oficial; no hace falta Dockerfile.db)
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: unihelp-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-unihelp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (copia .env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-unihelp}
+    ports:
+      - '5432:5432'
+    volumes:
+      - db_datos:/var/lib/postgresql/data
+      # Scripts que se ejecutan SOLO al inicializar un volumen vacío (crea unihelp_shadow).
+      - ./docker/init-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - unihelp
+
+  # ---------------------------------------------------------------------------
+  # Backend: Node 22 + Express + Prisma (etapa "desarrollo" con recarga en caliente)
+  # Al arrancar ejecuta `prisma migrate deploy`, `prisma generate` y `npm run dev`.
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+      target: desarrollo
+    container_name: unihelp-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      # Dentro de la red de Docker la base de datos está en el host "db", no en localhost.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-unihelp}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-unihelp}?schema=public
+      SHADOW_DATABASE_URL: postgresql://${POSTGRES_USER:-unihelp}:${POSTGRES_PASSWORD}@db:5432/unihelp_shadow?schema=public
+      # Recarga en caliente con bind mounts de Windows/macOS (los eventos del sistema de
+      # archivos no siempre llegan al contenedor).
+      CHOKIDAR_USEPOLLING: 'true'
+    ports:
+      - '${PUERTO:-3000}:${PUERTO:-3000}'
+    volumes:
+      # Código montado para desarrollo...
+      - ./backend:/app
+      # ...pero node_modules (y el cliente Prisma generado) son los de la imagen (volumen
+      # anónimo). Tras cambiar dependencias: docker compose up -d --build --renew-anon-volumes
+      - /app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- "http://localhost:$${PUERTO:-3000}/api/salud" || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks:
+      - unihelp
+
+  # ---------------------------------------------------------------------------
+  # Frontend: React + Vite (dev server en el puerto 5173)
+  # Solo recibe las variables que necesita (no se le pasa el .env completo con secretos).
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      target: desarrollo
+    container_name: unihelp-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      VITE_API_URL: ${VITE_API_URL:-/api}
+      # Destino del proxy /api de Vite (lo usa vite.config.ts, que crea la Parte 7).
+      VITE_PROXY_TARGET: http://backend:${PUERTO:-3000}
+      CHOKIDAR_USEPOLLING: 'true'
+    ports:
+      - '5173:5173'
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - unihelp
+
+networks:
+  unihelp:
+    name: unihelp-red
+    driver: bridge
+
+volumes:
+  # Datos persistentes de PostgreSQL. `docker compose down -v` los BORRA.
+  db_datos:
+    name: unihelp-db-datos

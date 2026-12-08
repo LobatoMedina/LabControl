@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# =============================================================================
+# UniHelp — Imagen del frontend (React + TypeScript + Vite)
+# Contexto de build: raíz del repositorio (ver docker-compose.yml).
+#
+# Etapas:
+#   dependencias  npm ci/install
+#   desarrollo    dev server de Vite en 0.0.0.0:5173 (código montado por volumen)
+#   compilacion   vite build -> dist/
+#   produccion    nginx sirviendo el build estático y haciendo de proxy de /api (K11.03)
+#
+#   docker build -f docker/Dockerfile.frontend --target produccion -t unihelp-frontend .
+# =============================================================================
+
+FROM node:22-alpine AS base
+WORKDIR /app
+
+# -----------------------------------------------------------------------------
+FROM base AS dependencias
+COPY frontend/package*.json ./
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+# -----------------------------------------------------------------------------
+FROM dependencias AS desarrollo
+ENV NODE_ENV=development
+COPY frontend/ ./
+EXPOSE 5173
+# --host 0.0.0.0 para que el dev server sea accesible desde fuera del contenedor.
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+
+# -----------------------------------------------------------------------------
+FROM dependencias AS compilacion
+COPY frontend/ ./
+# Vite incrusta las variables VITE_* en tiempo de build.
+ARG VITE_API_URL=/api
+ENV VITE_API_URL=${VITE_API_URL}
+RUN npm run build
+
+# -----------------------------------------------------------------------------
+FROM nginx:1.27-alpine AS produccion
+COPY docker/nginx/frontend.conf /etc/nginx/conf.d/default.conf
+COPY --from=compilacion /app/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
