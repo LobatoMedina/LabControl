@@ -2,7 +2,15 @@
  * Datos de prueba para los tests de la API: filas de usuario con la forma de `SELECT_PERFIL` y
  * tokens JWT firmados con el JWT_SECRET de tests/setup.ts.
  */
-import type { EstadoRecurso, EstadoUsuario, RolCodigo } from '@prisma/client';
+import type {
+  CondicionRecurso,
+  EstadoDetallePrestamo,
+  EstadoMora,
+  EstadoPrestamo,
+  EstadoRecurso,
+  EstadoUsuario,
+  RolCodigo,
+} from '@prisma/client';
 import { firmarToken } from '../../src/utils/jwt.util';
 
 export interface UsuarioPrueba {
@@ -202,5 +210,152 @@ export function filaRecurso(opciones: Partial<FilaRecurso> = {}): FilaRecurso {
     ...opciones,
     laboratorioId,
     categoriaId,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Parte 5 — préstamos (misma forma que SELECT_PRESTAMO y SELECT_MORA).
+// ---------------------------------------------------------------------------------------------
+
+/** Fecha esperada por defecto: muy en el futuro, para que la aprobación no la considere vencida. */
+export const FECHA_FUTURA = new Date('2099-12-31T18:00:00.000Z');
+
+export interface FilaMora {
+  id: number;
+  prestamoId: number;
+  usuarioId: number;
+  diasRetraso: number;
+  montoPorDia: string;
+  montoTotal: string;
+  estado: EstadoMora;
+  fechaGeneracion: Date;
+  fechaResolucion: Date | null;
+  observaciones: string | null;
+}
+
+export function filaMora(opciones: Partial<FilaMora> = {}): FilaMora {
+  return {
+    id: 1,
+    prestamoId: 1,
+    usuarioId: 1,
+    diasRetraso: 2,
+    montoPorDia: '1',
+    montoTotal: '2',
+    estado: 'PENDIENTE',
+    fechaGeneracion: FECHA_FILA,
+    fechaResolucion: null,
+    observaciones: null,
+    ...opciones,
+  };
+}
+
+export interface FilaDetallePrestamo {
+  id: number;
+  recursoId: number;
+  estado: EstadoDetallePrestamo;
+  condicionDevolucion: CondicionRecurso | null;
+  fechaDevolucion: Date | null;
+  observacionesDevolucion: string | null;
+  recurso: { id: number; codigoInterno: string; nombre: string; estado: EstadoRecurso };
+}
+
+export interface FilaPrestamo {
+  id: number;
+  solicitanteId: number;
+  rolSolicitante: RolCodigo;
+  laboratorioId: number;
+  estado: EstadoPrestamo;
+  proposito: string | null;
+  fechaSolicitud: Date;
+  fechaDevolucionEsperada: Date;
+  revisadoPorId: number | null;
+  fechaRevision: Date | null;
+  motivoRechazo: string | null;
+  fechaDevolucionReal: Date | null;
+  recibidoPorId: number | null;
+  observaciones: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  solicitante: { id: number; nombre: string; apellido: string; correo: string };
+  revisadoPor: { id: number; nombre: string; apellido: string; correo: string } | null;
+  recibidoPor: { id: number; nombre: string; apellido: string; correo: string } | null;
+  laboratorio: { id: number; codigo: string; nombre: string };
+  detalles: FilaDetallePrestamo[];
+  mora: FilaMora | null;
+}
+
+/** Estado de los detalles según el estado del préstamo. */
+const ESTADO_DETALLE: Record<EstadoPrestamo, EstadoDetallePrestamo> = {
+  PENDIENTE: 'PENDIENTE',
+  ACTIVO: 'ACTIVO',
+  VENCIDO: 'ACTIVO',
+  COMPLETADO: 'DEVUELTO',
+  RECHAZADO: 'RECHAZADO',
+  CANCELADO: 'CANCELADO',
+};
+
+const ESTADO_RECURSO_EN_PRESTAMO: Record<EstadoPrestamo, EstadoRecurso> = {
+  PENDIENTE: 'DISPONIBLE',
+  ACTIVO: 'PRESTADO',
+  VENCIDO: 'PRESTADO',
+  COMPLETADO: 'DISPONIBLE',
+  RECHAZADO: 'DISPONIBLE',
+  CANCELADO: 'DISPONIBLE',
+};
+
+/**
+ * Préstamo con la forma de `SELECT_PRESTAMO`. `recursos` (IDs) genera un detalle por recurso, con
+ * id `<id del préstamo> * 10 + n` y el estado coherente con el del préstamo.
+ */
+export function filaPrestamo(
+  opciones: Partial<FilaPrestamo> & { recursos?: number[] } = {},
+): FilaPrestamo {
+  const { recursos = [1], ...resto } = opciones;
+  const id = resto.id ?? 1;
+  const estado = resto.estado ?? 'PENDIENTE';
+  const solicitanteId = resto.solicitanteId ?? 1;
+  const laboratorioId = resto.laboratorioId ?? 1;
+  return {
+    id,
+    solicitanteId,
+    rolSolicitante: 'ESTUDIANTE',
+    laboratorioId,
+    estado,
+    proposito: null,
+    fechaSolicitud: FECHA_FILA,
+    fechaDevolucionEsperada: FECHA_FUTURA,
+    revisadoPorId: null,
+    fechaRevision: null,
+    motivoRechazo: null,
+    fechaDevolucionReal: null,
+    recibidoPorId: null,
+    observaciones: null,
+    createdAt: FECHA_FILA,
+    updatedAt: FECHA_FILA,
+    solicitante: {
+      id: solicitanteId,
+      nombre: 'Ana',
+      apellido: 'Torres',
+      correo: `usuario${solicitanteId}@unihelp.edu`,
+    },
+    revisadoPor: null,
+    recibidoPor: null,
+    laboratorio: { id: laboratorioId, ...datosLaboratorio(laboratorioId) },
+    detalles: recursos.map((recursoId, indice) => ({
+      id: id * 10 + indice + 1,
+      recursoId,
+      estado: ESTADO_DETALLE[estado],
+      condicionDevolucion: null,
+      fechaDevolucion: null,
+      observacionesDevolucion: null,
+      recurso: {
+        id: recursoId,
+        codigoInterno: `COMP-LAP-00${recursoId}`,
+        nombre: 'Laptop Dell Latitude 5440',
+        estado: ESTADO_RECURSO_EN_PRESTAMO[estado],
+      },
+    })),
+    mora: null,
+    ...resto,
   };
 }

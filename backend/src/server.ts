@@ -1,6 +1,7 @@
 import { verificarConexion } from '../prisma/prisma';
 import { app } from './app';
 import { obtenerEnv } from './config/env';
+import { iniciarRevisionVencimientos } from './jobs/vencimientos.job';
 
 /**
  * Arranca la API solo si las variables de entorno son válidas (C3.01: JWT_SECRET obligatorio) y
@@ -27,6 +28,9 @@ async function arrancar(): Promise<void> {
   app.listen(puerto, () => {
     console.log(`[UniHelp] API escuchando en http://localhost:${puerto}/api`);
   });
+
+  // E5.03 (Conflicto 5): marca como VENCIDOS los préstamos fuera de plazo cada 15 minutos.
+  iniciarRevisionVencimientos();
 }
 
 void arrancar();

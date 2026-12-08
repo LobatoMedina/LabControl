@@ -11,7 +11,9 @@
  *   const db = prisma as unknown as PrismaFalso;
  *   beforeEach(() => reiniciarPrismaFalso(db));
  *
- * Las partes siguientes pueden añadir aquí los modelos que necesiten (prestamo, mora...).
+ * Las partes siguientes pueden añadir aquí los modelos que necesiten (con `modeloFalso()`).
+ * Las transacciones interactivas reciben el mismo cliente falso: `tx.prestamo.updateMany` es el
+ * mismo mock que `prisma.prestamo.updateMany`.
  */
 import { vi } from 'vitest';
 
@@ -19,6 +21,7 @@ import { vi } from 'vitest';
 function modeloFalso() {
   return {
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),
     count: vi.fn(),
@@ -46,8 +49,12 @@ export function crearPrismaFalso() {
     laboratorio: modeloFalso(),
     laboratorioEncargado: modeloFalso(),
     recurso: modeloFalso(),
-    detallePrestamo: { findMany: vi.fn() },
-    prestamo: { count: vi.fn() },
+    // Parte 5 (E5.01–E5.03); la Parte 4 ya usaba prestamo.count y detallePrestamo.findMany.
+    detallePrestamo: modeloFalso(),
+    prestamo: modeloFalso(),
+    mora: modeloFalso(),
+    incidencia: modeloFalso(),
+    configuracionSistema: modeloFalso(),
     $transaction: vi.fn(),
   };
 }
