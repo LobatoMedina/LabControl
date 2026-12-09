@@ -25,7 +25,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (copia .env.example)}
       POSTGRES_DB: ${POSTGRES_DB:-unihelp}
     ports:
-      - '5432:5432'
+      # Puerto del HOST configurable (DB_HOST_PORT) para evitar choques con otro Postgres.
+      # Los contenedores se conectan por la red interna (db:5432), no usan este puerto.
+      - '${DB_HOST_PORT:-5432}:5432'
     volumes:
       - db_datos:/var/lib/postgresql/data
       # Scripts que se ejecutan SOLO al inicializar un volumen vacío (crea unihelp_shadow).

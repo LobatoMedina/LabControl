@@ -2,7 +2,7 @@
 
 > **Léelo primero.** Cada agente lo lee al empezar su parte y lo actualiza al terminar. Contiene el estado real, lo que debe hacer el siguiente agente y lo que quedó pendiente.
 
-**Última actualización:** 09/12/2026 — Parte 10 (`frontend-designer`: J10.01–J10.02, inventario del laboratorio y reportes conectados a rutas y menú, con 61 pruebas nuevas; **primera validación real del frontend**; cambios sin commitear, ver §6 filas 42–46)
+**Última actualización:** 09/12/2026 — Parte 10 (`frontend-designer`: J10.01–J10.02, inventario del laboratorio y reportes conectados a rutas y menú, con 61 pruebas nuevas; **primera validación real del frontend**; commiteada por el usuario en `06689a2`; solo quedan sin commitear las últimas correcciones de este HANDOFF, ver §6 fila 47)
 
 ---
 
@@ -11,9 +11,9 @@
 **Siguiente parte:** **Parte 11 (K11.01–K11.03, integración, E2E y despliegue)**. Antes, **validar el backend** (Partes 1–6; §8): no se ha ejecutado nunca y en esta sesión ni siquiera tiene `node_modules` ni cliente Prisma generado.
 **Agente:** `backend-developer` para la Parte 11. Para validar, cualquiera con permisos de `npm`, `docker` y `git commit`.
 **Leer antes:** `docs/informes/PARTE_10_FRONTEND_REPORTES.md` (§9 Traspaso), `PLAN_DESARROLLO.md` (K11.01–K11.03; J10.02 está truncada en el plan) y el informe de la Parte 6 (§7: muestreo del job de notificaciones y rol de PostgreSQL sin privilegios).
-**Antes de empezar:** (1) validar el backend con la §8; (2) ejecutar la cola de §6 (filas 10 y 42–46) cuando el usuario decida commitear.
+**Antes de empezar:** (1) validar el backend con la §8; (2) ejecutar la cola de §6 (filas 10 y 47) cuando el usuario decida commitear.
 **Estado de validación:** el **frontend (Partes 7–10) está validado** desde el 09/12/2026: `npx tsc -b` sin errores, `npx vitest run` con 176 pruebas pasando y `npm run build` correcto. Las pruebas usan APIs simuladas; falta probarlo contra el backend real (K11.02).
-**Nota de alcance:** esta sesión **no hizo commits** (instrucción del usuario). Los cambios de la Parte 10 y las correcciones de documentación están en el árbol de trabajo.
+**Nota de alcance:** esta sesión **no hizo commits** (instrucción del usuario). El usuario commiteó después, en una sola captura, el trabajo de la Parte 10 y la corrección de los informes: `06689a2`. Esa captura **no incluye** las últimas ediciones de este HANDOFF y de `PLAN_POR_PARTES.md` (fila 47 de §6). Vigilar `docs/PLAN_POR_PARTES.md`: su copia de trabajo difiere de `06689a2` (ver la fila 47).
 
 ---
 
@@ -31,7 +31,7 @@
 | 7 | G7.01–G7.04 | 🟢 Implementada (`6f42d61`); **frontend validado el 09/12/2026** (`tsc -b`, Vitest y `vite build`); sin probar contra el backend real | `informes/PARTE_07_FRONTEND_BASE.md` |
 | 8 | H8.01–H8.03 | 🟢 Implementada (`ee58c8e`); frontend validado el 09/12/2026; sin probar contra el backend real | `informes/PARTE_08_CATALOGO_PRESTAMOS.md` |
 | 9 | I9.01–I9.03 | 🟢 Implementada (`54ad17a`); frontend validado el 09/12/2026; sin probar contra el backend real | `informes/PARTE_09_FRONTEND_ENCARGADO.md` |
-| 10 | J10.01–J10.02 | 🟢 Implementada y conectada (código en `54ad17a` y `4bfcdb5`; rutas, menú, pruebas e informe sin commitear); **176 pruebas del frontend pasan**, `tsc -b` y `vite build` correctos; sin probar contra el backend real | `informes/PARTE_10_FRONTEND_REPORTES.md` |
+| 10 | J10.01–J10.02 | 🟢 Implementada y conectada (código en `54ad17a` y `4bfcdb5`; rutas, menú, pruebas e informe en `06689a2`); **176 pruebas del frontend pasan**, `tsc -b` y `vite build` correctos; sin probar contra el backend real | `informes/PARTE_10_FRONTEND_REPORTES.md` |
 | 11 | K11.01–K11.03 | ⏳ Pendiente | — |
 
 Leyenda: ✔ completada y validada de extremo a extremo · 🟢 frontend validado (compila, pruebas con API simulada, build); falta probarlo contra el sistema real · 🟡 implementada con validación pendiente · ⏳ pendiente · ⛔ bloqueada.
@@ -113,6 +113,8 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 48. (Parte 9) Gestión del Encargado en `/encargado/solicitudes` (`SolicitudesPendientesPage`: aprobar con `PUT /prestamos/:id/aprobar` y rechazar con motivo) y `/encargado/devoluciones` (`DevolucionesPage`: lista ACTIVOS o VENCIDOS, abre `GET /prestamos/:id` para la mora estimada y registra la devolución total). Ambas con `RutaProtegida roles={['ENCARGADO_LAB']}` (el ADMINISTRADOR pasa). Componentes en `components/prestamo/{SolicitudRow,AccionesPrestamo,ModalRechazo}.tsx` y `components/devolucion/{EstadoRecursoSelector,FormularioDevolucion,ResumenDevolucion}.tsx`. API en `prestamos.api.ts` (`listarPrestamosGestion`, `obtenerPrestamo`, `aprobarPrestamo`, `rechazarPrestamo`, `registrarDevolucion`). Un préstamo propio no se aprueba, rechaza ni devuelve desde la UI (decisión 38). Las pantallas descartan en el cliente los laboratorios que no están en `usuario.laboratorios` (salvo el ADMINISTRADOR).
 47. (Parte 8) Catálogo y préstamos del solicitante en `/catalogo` (cualquier rol autenticado), `/prestamos/solicitar` y `/mis-prestamos` (solo ESTUDIANTE y DOCENTE: `RutaProtegida estricto roles={ROLES_SOLICITANTES}`, el ADMINISTRADOR no entra, como `checkRoleEstricto`). La solicitud se arma en `contexts/SolicitudContext.tsx` (en memoria; un solo laboratorio, máximo 20, sin repetidos ni recursos no disponibles). API en `api/{recursos,catalogos,prestamos}.api.ts`; `listarMisPrestamos` envía siempre `propios=true`. Estados y tonos en `utils/estados.ts`; fechas e importes en `utils/fechas.ts` (`aIsoConZona` para `fechaDevolucionEsperada`). `MoraPrestamo.montoTotal` es `string` (Decimal de Prisma).
 
+49. (Parte 10) Inventario del laboratorio en `/encargado/recursos` (`RecursosLabPage`: alta, edición y baja lógica con motivo; `RutaProtegida roles={['ENCARGADO_LAB']}`, el ADMINISTRADOR pasa; el AUDITOR **no** entra) y reportes en `/reportes` (`ReportesPage`: pestañas inventario, préstamos y "Vencidos y morosos"; `roles={['ENCARGADO_LAB', 'AUDITOR']}`, el ADMINISTRADOR pasa). Menú: "Inventario" y "Reportes". Alcance en tres capas: el formulario solo ofrece `usuario.laboratorios`, la lista descarta recursos de laboratorios ajenos y el backend responde 403 `LABORATORIO_FUERA_DE_ALCANCE`; los 409 de la baja (`RECURSO_CON_PRESTAMO_ACTIVO`, `RECURSO_CON_SOLICITUD_PENDIENTE`) se muestran en el diálogo. CSV con `descargarReporteCsv` (Axios, `responseType: 'blob'`, separador `puntoycoma` por defecto) y `guardarArchivo` (`utils/descarga.ts`); el PDF es `window.print()` (no hay endpoint de PDF). `frontend/tsconfig.node.json` usa `emitDeclarationOnly` (el `noEmit` anterior rompía `tsc -b`, TS6310).
+
 ---
 
 ## 5. Advertencias abiertas
@@ -125,7 +127,7 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 | W4 | Parte 1 | Nada de la Parte 1 se ha ejecutado (`npm install`, tests, `tsc`, ESLint, `docker compose`): solo revisión estática. Ver §8. |
 | W5 | Parte 1 | El contenedor `backend` aplica la migración de B2.01 al arrancar: si W1 falla, el backend se reinicia en bucle (`docker compose logs backend`). |
 | W6 | Parte 1 | Falta `backend/package-lock.json` (en `backend/` no se ha ejecutado `npm install`). `frontend/package-lock.json` ya existe y **se commiteó en `a59f60d`** (Parte 5). Tras el `npm install` del backend, commitear `backend/package-lock.json` (fila 10 de §6). |
-| W7 | Parte 1 | El servicio `frontend` arranca Vite sin `index.html` ni `vite.config.ts` (404 en :5173) y la etapa `produccion` del frontend no compila hasta la Parte 7. |
+| ~~W7~~ | Parte 1 | ~~El servicio `frontend` arranca Vite sin `index.html` ni `vite.config.ts`~~ → **resuelta**: la Parte 7 creó ambos y `npm run build` compila (09/12/2026). Queda sin comprobar la etapa `produccion` del `Dockerfile.frontend` dentro de Docker. |
 | ~~W8~~ | Parte 1 | ~~`npm run prisma:seed` falla hasta B2.02~~ → **resuelta en la Parte 2** (`backend/prisma/seed.ts` existe). |
 | ~~W9~~ | Parte 2 | ~~La skill `frontend-design` no está instalada~~ → **resuelta**: está en `.claude/skills/frontend-design/SKILL.md` (commit `3d92c79`). |
 | W10 | Parte 2 | Nada de la Parte 2 se ha ejecutado: `prisma generate`, `migrate deploy`, seed, tests unitarios (18) e integración (10). `tests/prisma-modelos.test.ts` y `typecheck` requieren `npx prisma generate`. |
@@ -140,67 +142,43 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 | W19 | Parte 4 | El commit `3d92c79` ("development of the part of the PARTE01 and PARTE003 of the plament") agrupa **todo** el trabajo de las Partes 0–3, la instalación de `.claude/` y el código y los tests unitarios de la Parte 4. **No sigue** el formato Conventional Commits de CONVENCIONES §6 (`<tipo>(<ID>): <descripción>`) ni la regla de un commit por cambio funcional, así que el historial no permite ver el avance tarea por tarea. No se reescribe el historial (reescribirlo es decisión del usuario). A partir de ahora, usar siempre la skill `autocommit`. |
 | W20 | Parte 5 | Nada de la Parte 5 se ha ejecutado: 49 tests unitarios (`prestamos`, `devoluciones`, `mora`), 8 de integración (`tests/integracion/prestamos.test.ts`, 2 de concurrencia), `typecheck` y `lint`. Solo hubo revisión estática. Ver §8. Algunas líneas de los tests superan los 100 caracteres (`npm run format` las ajusta). |
 | W21 | Parte 5 | El control de concurrencia de E5.02/E5.03 supone que Prisma 6 traduce `updateMany({ where: { id, estado } })` a un único `UPDATE … WHERE … AND estado = …` (PostgreSQL reevalúa el `WHERE` tras el bloqueo de fila). Lo comprueban los 2 tests de integración de concurrencia; si fallan, pasar a `SELECT … FOR UPDATE` (`$queryRaw`) o `isolationLevel: 'Serializable'`. Además, dos aprobaciones que compartan varios recursos podrían interbloquearse (PostgreSQL aborta una → 500); poco probable. |
-| W22 | Parte 5 | El commit manual `a59f60d` ("PART 4, generation of the part of devolution, and lending section") incluye todo `backend/src` de la Parte 5, `tests/helpers/`, los pendientes de la Parte 4 (filas 19 y 20) y `frontend/package-lock.json`. Como W19, no sigue Conventional Commits ni un commit por tarea. Los tests de la Parte 5, el informe, `CONVENCIONES.md` y este HANDOFF quedaron fuera (filas 21–24). |
+| W22 | Parte 5 | El commit manual `a59f60d` ("PART 4, generation of the part of devolution, and lending section") incluye todo `backend/src` de la Parte 5, `tests/helpers/`, los pendientes de la Parte 4 (filas 19 y 20) y `frontend/package-lock.json`. Como W19, no sigue Conventional Commits ni un commit por tarea. Los tests de la Parte 5, el informe, `CONVENCIONES.md` y el HANDOFF quedaron fuera de `a59f60d`, pero **el usuario los commiteó después en `0f097c6`** (corregido el 09/12/2026; las filas 21–24 ya están cubiertas). |
 | W23 | Parte 5 | Fuera del plan y sin implementar: cancelar una solicitud por el propio solicitante (estado CANCELADO), editar `configuracion_sistema` (matriz §2.4) y bloquear automáticamente la cuenta por mora (Conflicto 6; hoy la mora solo impide solicitar). Sin el `PATCH /api/prestamos/:id/mora` del Administrador, una mora bloquearía al usuario para siempre. |
-| W24 | Parte 7 | Nada de la Parte 7 se ha ejecutado: ni `npm install`, ni `tsc -b`, ni Vitest (21 tests), ni `vite build`. Solo revisión estática. Ver `informes/PARTE_07_FRONTEND_BASE.md` §5. |
-| W25 | Parte 7 | `@types/node` se añadió a `frontend/package.json`, así que `frontend/package-lock.json` queda desactualizado hasta ejecutar `npm install` en `frontend/`. Commitear el lock resultante. |
+| ~~W24~~ | Parte 7 | ~~Nada de la Parte 7 se ha ejecutado~~ → **resuelta el 09/12/2026**: `npm install`, `tsc -b`, Vitest (21 pruebas de la parte) y `vite build` se ejecutaron en la sesión de la Parte 10. Hizo falta corregir `tsconfig.node.json` (decisión 49). Falta probarla contra el backend real. |
+| ~~W25~~ | Parte 7 | ~~`frontend/package-lock.json` desactualizado por `@types/node`~~ → **resuelta el 09/12/2026**: `npm install` actualizó el lock (+18 líneas). Commiteado en `06689a2`. |
 | W26 | Parte 7 | `components/comun/Modal.tsx` cierra con Escape, pero no atrapa el foco dentro del diálogo ni lo devuelve al botón que lo abrió. Pendiente en K11.02 (accesibilidad). |
 | W27 | Parte 7 | Sin tests automatizados para: registro con correo duplicado, actualización del perfil propio y creación de usuario desde la UI (ver informe §5). |
 | W28 | Parte 7 | El frontend trata cualquier 401 con sesión como sesión caducada. Si `GET /api/usuarios/me` responde 401 tras un fallo transitorio, se cierra la sesión. Verificar en la validación end to end (K11.02). |
-| W29 | Parte 8 | Nada de la Parte 8 se ha ejecutado: ni `tsc -b`, ni Vitest (73 tests en el frontend), ni `vite build`. Solo revisión estática. Ver `informes/PARTE_08_CATALOGO_PRESTAMOS.md` §5. |
+| ~~W29~~ | Parte 8 | ~~Nada de la Parte 8 se ha ejecutado~~ → **resuelta el 09/12/2026**: `tsc -b`, Vitest (176 pruebas en el frontend) y `vite build` correctos. Las pruebas usan APIs simuladas. |
 | W30 | Parte 8 | La selección de recursos de la solicitud vive solo en memoria (`SolicitudContext`): recargar la página la vacía. |
 | W31 | Parte 8 | El plazo máximo de devolución y el máximo de recursos por préstamo solo los valida el servidor; el usuario los ve cuando el backend los rechaza. Valorar un endpoint de lectura de `configuracion_sistema` (ver W23). |
 | W32 | Parte 8 | Dos usuarios pueden pedir el mismo recurso a la vez; lo resuelve el backend al aprobar (decisión 39). |
 | W33 | Parte 8 | El solicitante no puede cancelar una solicitud pendiente (W23), así que `PrestamoCard` no ofrece esa acción. |
-| W35 | Parte 9 | Nada de la Parte 9 se ha ejecutado: ni `tsc -b`, ni Vitest (115 tests en el frontend), ni `vite build`. Solo revisión estática. Ver `informes/PARTE_09_FRONTEND_ENCARGADO.md` §5. |
+| ~~W35~~ | Parte 9 | ~~Nada de la Parte 9 se ha ejecutado~~ → **resuelta el 09/12/2026**: `tsc -b`, Vitest (176 pruebas en el frontend) y `vite build` correctos. Las pruebas usan APIs simuladas. |
 | W36 | Parte 9 | La devolución es solo total (decisión 40): un recurso que no vuelve se registra como "Perdido" con descripción. |
 | W37 | Parte 9 | La mora que muestra el formulario de devolución es una estimación al abrirlo; la definitiva la calcula el backend al registrar y es la que muestra el resumen. |
 | W38 | Parte 9 | La bandeja y las devoluciones filtran en el cliente por `usuario.laboratorios` (JWT): un Encargado recién asignado no ve su laboratorio hasta volver a iniciar sesión (W15–W19). |
 | W39 | Parte 9 | Sin selección múltiple en la bandeja: cada solicitud se aprueba o rechaza por separado. |
-| W34 | Sesión 09/12 | `git commit`, `npm`, `npx`, `docker` y `node` siguen pidiendo aprobación manual en la sesión no interactiva. Las Partes 8 en adelante quedan **sin commitear**: ejecutar la cola de §6 (filas 32 en adelante) en orden desde una terminal con permisos. |
+| W34 | Sesión 09/12 | **Corregida el 09/12/2026.** Antes decía que las Partes 8 en adelante estaban sin commitear. El usuario ya las commiteó a mano: Parte 7 en `6f42d61`, Parte 8 en `ee58c8e` y Parte 9 en `54ad17a` (que además arrastra el código de J10.01 y la capa de API de J10.02), y `4bfcdb5` añade `ReportesPage`. Ninguno sigue Conventional Commits ni un commit por tarea (como W19 y W22), así que las filas 25–41 de §6 pasaron a §7. La Parte 10 y la corrección de informes se commitearon en `06689a2`; solo quedan sin commitear las últimas ediciones de este HANDOFF (fila 47 de §6). |
+| W40 | Parte 10 | La tarea J10.02 está **truncada** en `PLAN_DESARROLLO.md` (línea 642): sin archivos, dependencias, criterios ni pruebas. Se implementó según su descripción; completar el plan. |
+| W41 | Parte 10 | El "PDF" de los reportes es la impresión del navegador (`window.print()`); no hay generación de PDF en el servidor. Si se exige, abrir una tarea de backend. |
+| W42 | Parte 10 | `GET /api/recursos` no limita por laboratorio al Encargado, así que `RecursosLabPage` filtra en el cliente por `usuario.laboratorios` (JWT). Un Encargado recién asignado no ve su laboratorio hasta volver a iniciar sesión (como W38) y `meta.total` puede contar filas descartadas. Valorar acotar el listado en el servidor. |
+| W43 | Parte 10 | Sin pantalla de auditoría (el Auditor solo tiene reportes en la interfaz aunque `GET /api/auditoria` existe) y sin interfaz de notificaciones. El plan no las pide; valorar para K11. |
+| W44 | Parte 10 | Las pruebas del frontend (176) usan `vi.mock` de la capa de API: los 403 y 409 son simulados. La prueba real contra el backend es K11.02. |
+| W45 | Parte 6 | El job de notificaciones toma 200 préstamos **antes** de filtrar los ya notificados: con más de 200 ya notificados en la ventana, los nuevos no se avisan nunca. Corregir antes de K11.03 (informe de la Parte 6, §7.2). |
 
 ---
 
 ## 6. Commits pendientes (ejecutar EN ORDEN desde la raíz del repo)
 
-La skill ya está instalada en `.claude/skills/autocommit/` (W2 resuelta). Las filas 1–9 y 11–18 se cubrieron con el commit `3d92c79` y están en la §7.
+La skill ya está instalada en `.claude/skills/autocommit/` (W2 resuelta). **Las partes 0–9 y el código de J10.01–J10.02 ya están en el historial** (commits manuales del usuario, ver §7); las filas antiguas 1–9, 11–41 se archivaron allí con su hash. Esta sesión (Parte 10, 09/12/2026) **no hizo commits** por instrucción del usuario: lo que sigue está en el árbol de trabajo.
 
 | # | Parte | Comando |
 |---|---|---|
-| 10 | 1 | *(solo después de `npm install` en `backend/`; **`frontend/package-lock.json` ya está en `a59f60d`**, así que solo falta el del backend)* `bash .claude/skills/autocommit/scripts/autocommit.sh build A1.01 "agregar package-lock del backend" backend/package-lock.json` |
-| 19 | 4 | ✔ **Cubierta por `a59f60d`** (commit manual del usuario; ya no hay nada que añadir). Comando previsto: `bash .claude/skills/autocommit/scripts/autocommit.sh test D4.02 "agregar tests de integración del inventario" backend/tests/integracion/inventario.test.ts` |
-| 20 | 4 | ✔ **Cubierta por `a59f60d`** (el HANDOFF de la Parte 4 y su informe ya están commiteados). Comando previsto: `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-04 "agregar informe de la parte 4 y actualizar handoff" docs/informes/PARTE_04_INVENTARIO.md docs/HANDOFF.md` |
-| 21 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.01 "agregar tests de solicitud, consulta, aprobación y rechazo" backend/tests/prestamos.test.ts` |
-| 22 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.03 "agregar tests de devolución, mora y job de vencimientos" backend/tests/devoluciones.test.ts backend/tests/mora.test.ts` |
-| 23 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.02 "agregar tests de integración de préstamos y concurrencia" backend/tests/integracion/prestamos.test.ts` |
-| 24 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-05 "agregar informe de la parte 5 y actualizar handoff" docs/informes/PARTE_05_PRESTAMOS.md docs/HANDOFF.md docs/CONVENCIONES.md` |
-| 25 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.01 "configurar proyecto React, Tailwind, Axios y rutas protegidas" frontend/vite.config.ts frontend/tsconfig.json frontend/tsconfig.node.json frontend/tailwind.config.js frontend/postcss.config.js frontend/index.html frontend/src/index.tsx frontend/src/App.tsx frontend/src/vite-env.d.ts frontend/src/styles frontend/src/api/axios.ts frontend/src/types frontend/src/utils frontend/src/contexts frontend/src/hooks frontend/src/routes frontend/src/components/comun frontend/src/components/layout frontend/package.json` |
-| 26 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.02 "agregar pantallas de login y registro" frontend/src/api/auth.api.ts frontend/src/components/auth frontend/src/pages/LoginPage.tsx frontend/src/pages/RegisterPage.tsx frontend/src/pages/InicioPage.tsx frontend/src/pages/NoAutorizadoPage.tsx` |
-| 27 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.03 "agregar perfil de usuario" frontend/src/api/usuarios.api.ts frontend/src/components/perfil frontend/src/pages/PerfilPage.tsx` |
-| 28 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.04 "agregar administración de usuarios y roles" frontend/src/components/usuarios frontend/src/pages/UsuariosAdminPage.tsx` |
-| 29 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh test G7.01 "agregar tests del frontend base" frontend/src/tests` |
-| 30 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-07 "agregar sistema de diseño, informe y handoff" docs/diseno/SISTEMA_DISENO.md docs/informes/PARTE_07_FRONTEND_BASE.md docs/HANDOFF.md` |
-| 31 | 7 | *(tras `npm install` en `frontend/`)* `bash .claude/skills/autocommit/scripts/autocommit.sh chore G7.01 "actualizar package-lock del frontend" frontend/package-lock.json` |
+| 10 | 1 | *(solo después de `npm install` en `backend/`)* `bash .claude/skills/autocommit/scripts/autocommit.sh build A1.01 "agregar package-lock del backend" backend/package-lock.json` |
+| 47 | 10 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-10 "actualizar handoff tras el commit de la parte 10" docs/HANDOFF.md docs/informes/PARTE_10_FRONTEND_REPORTES.md docs/informes/PARTE_07_FRONTEND_BASE.md` *(y `docs/PLAN_POR_PARTES.md` solo después de revisar su copia de trabajo)* |
 
-| 32 | 8 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat H8.01 "agregar catálogo de recursos con filtros" frontend/src/api/recursos.api.ts frontend/src/api/catalogos.api.ts frontend/src/types frontend/src/utils frontend/src/components/comun/Insignia.tsx frontend/src/components/recurso frontend/src/pages/CatalogoPage.tsx` |
-| 33 | 8 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat H8.02 "agregar solicitud de préstamo con resumen" frontend/src/contexts/SolicitudContext.tsx frontend/src/hooks/useSolicitud.ts frontend/src/components/prestamo/SeleccionRecursos.tsx frontend/src/components/prestamo/FormularioPrestamo.tsx frontend/src/components/prestamo/ResumenSolicitud.tsx frontend/src/pages/SolicitarPrestamoPage.tsx` |
-| 34 | 8 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat H8.03 "agregar mis préstamos y rutas de la parte 8" frontend/src/api/prestamos.api.ts frontend/src/components/prestamo/PrestamoCard.tsx frontend/src/pages/MisPrestamosPage.tsx frontend/src/routes frontend/src/components/layout frontend/src/pages/InicioPage.tsx` |
-| 35 | 8 | `bash .claude/skills/autocommit/scripts/autocommit.sh test H8.01 "agregar tests del catálogo y los préstamos del usuario" frontend/src/tests` |
-| 36 | 8 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-08 "agregar informe de la parte 8 y actualizar handoff" docs/diseno/SISTEMA_DISENO.md docs/informes/PARTE_08_CATALOGO_PRESTAMOS.md docs/HANDOFF.md` |
-
-| 37 | 9 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat I9.01 "agregar bandeja de solicitudes pendientes" frontend/src/types frontend/src/api/prestamos.api.ts frontend/src/components/prestamo/SolicitudRow.tsx frontend/src/pages/SolicitudesPendientesPage.tsx` |
-| 38 | 9 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat I9.02 "agregar aprobación y rechazo de préstamos" frontend/src/components/prestamo/AccionesPrestamo.tsx frontend/src/components/prestamo/ModalRechazo.tsx` |
-| 39 | 9 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat I9.03 "agregar registro de devoluciones con mora" frontend/src/components/devolucion frontend/src/pages/DevolucionesPage.tsx frontend/src/routes frontend/src/components/layout frontend/src/pages/InicioPage.tsx` |
-| 40 | 9 | `bash .claude/skills/autocommit/scripts/autocommit.sh test I9.01 "agregar tests de la gestión de préstamos del encargado" frontend/src/tests/solicitudesPendientesPage.test.tsx frontend/src/tests/devolucionesPage.test.tsx frontend/src/tests/gestionPrestamosApi.test.ts frontend/src/tests/navegacionEncargado.test.tsx` |
-| 41 | 9 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-09 "agregar informe de la parte 9 y actualizar handoff" docs/diseno/SISTEMA_DISENO.md docs/informes/PARTE_09_FRONTEND_ENCARGADO.md docs/HANDOFF.md` |
-
-> Nota (Parte 9): las filas 36 y 41 incluyen `docs/diseno/SISTEMA_DISENO.md` y `docs/HANDOFF.md`, que cambian en ambas partes. Si se ejecutan en orden, la fila 36 llevará también los cambios de la Parte 9 en esos dos archivos; no es un error. La fila 34 incluye `frontend/src/routes`, `components/layout` e `InicioPage`, que también modifica la Parte 9: ejecutar 32–36 **antes** que 37–41 para que cada commit tenga sentido.
-
-> Nota (Parte 7): las filas 25–28 usan rutas de carpeta; si alguna carpeta no existe en ese momento, `git add` falla. Ejecutarlas en orden, después de confirmar con `git status` que aparecen los archivos.
-
-> Nota (Parte 4): las filas 19 y 20 son independientes de la 10. Si la fila 10 se ejecuta antes de que exista `backend/package-lock.json`, `git add` falla por la ruta inexistente.
-
-> Nota (Parte 5): el código de la Parte 5 (`backend/src/**` de E5.01–E5.03, `server.ts`, `routes/index.ts` y `tests/helpers/`) **ya está en `a59f60d`** (W22), así que no se puede separar en un commit por tarea sin reescribir el historial. Las filas 21–24 commitean lo que falta: los tests de cada tarea y la documentación. Son independientes de la 10 y se pueden ejecutar ya, en orden.
+> Nota: las antiguas filas 42–46 (rutas y menú, tests, `tsconfig.node.json` y `package-lock.json`, documentación) las commiteó el usuario en una sola captura, `06689a2` (ver §7). La fila 10 solo se puede ejecutar tras `npm install` en `backend/`.
 
 > Los agentes siguientes deben **añadir filas** a esta tabla, nunca borrar las anteriores. Cuando se ejecuten, mover las filas a la §7 con su hash.
 
@@ -212,6 +190,28 @@ La skill ya está instalada en `.claude/skills/autocommit/` (W2 resuelta). Las f
 |---|---|
 | `3d92c79` | `development of the part of the PARTE01 and PARTE003 of the plament` (commit manual del usuario en `dev`; no sigue Conventional Commits, ver W19). Contiene las Partes 0–3, `.claude/` (skills `autocommit` y `frontend-design` y agentes) y el código y los tests unitarios de la Parte 4. |
 | `a59f60d` | `PART 4, generation of the part of devolution, and lending section` (commit manual del usuario en `dev`; no sigue Conventional Commits, ver W22). Contiene las filas 19 y 20 de la Parte 4 (`tests/integracion/inventario.test.ts`, `PARTE_04_INVENTARIO.md`, HANDOFF de la Parte 4), `frontend/package-lock.json` (parte de la fila 10) y todo el código de la Parte 5: `backend/src/{controllers,dto,routes,services}/{prestamo,devolucion}.*`, `services/{mora,configuracion}.service.ts`, `jobs/vencimientos.job.ts`, `routes/index.ts`, `server.ts` y `tests/helpers/{fabricas,prisma-falso}.ts`. |
+| `0f097c6` | `changes on the backend, in the module of test, and lending, all on PART 05 feature` (commit manual del usuario, 08/12/2026). Contiene los tests de la Parte 5 (`prestamos`, `devoluciones`, `mora`, `integracion/prestamos`), `PARTE_05_PRESTAMOS.md`, `CONVENCIONES.md` y el HANDOFF de la Parte 5: cubre las filas 21–24. |
+| `4142db6` | `plan 5, all backend changes on all modules of the proyect` (commit manual del usuario, 09/12/2026). Contiene **todo el código y las pruebas de la Parte 6** (reportes, correo SMTP y auditoría inmutable; 56 archivos). Ver W22 sobre el formato. |
+| `6f42d61` | `part 6 and 7, changes  on the main view and back-end behaivor` (commit manual). Contiene la Parte 7 completa (frontend base, `SISTEMA_DISENO.md`, informe) y el informe de la Parte 6: cubre las filas 25–30. |
+| `ee58c8e` | `Part 08, creation of the catalog` (commit manual). Contiene la Parte 8 con tests e informe: cubre las filas 32–36. |
+| `54ad17a` | `Parte 09, front encargado, creación del sistema de diseño y complementación de partes preexistentes` (commit manual). Contiene la Parte 9 con tests e informe (filas 37–41) y, además, el código de J10.01 (`RecursosLabPage`, `RecursoForm`, `ListaRecursosLab`, `ModalBajaRecurso`) y la capa de API y utilidades de J10.02 (`reportes.api.ts`, `utils/reportes.ts`). |
+| `06689a2` | `fix: sincronizar package-lock del frontend con @types/node y correcion en el plan .md y reportes` (commit manual, 09/12/2026). Contiene el trabajo de la Parte 10: rutas, menú e inicio, las 4 pruebas nuevas, `tsconfig.node.json`, `package-lock.json`, el informe `PARTE_10_FRONTEND_REPORTES.md`, la reescritura del informe de la Parte 6 y las correcciones de los informes 7–9; cubre las filas 42–46. |
+| `4bfcdb5` | `fixes on the section of filters` (commit manual). Contiene `ReportesPage`, `FiltrosReporte` y `ResultadoReporte` (J10.02). |
+
+Ninguno de estos commits manuales sigue Conventional Commits ni un commit por tarea (CONVENCIONES §6); no se reescribe el historial.
+
+Filas de la antigua §6 cubiertas por los commits manuales (archivadas el 09/12/2026):
+
+| # | Parte | Unidad | Hash |
+|---|---|---|---|
+| 19–20 | 4 | Tests de integración del inventario e informe de la Parte 4 | `a59f60d` |
+| 21–24 | 5 | Tests de préstamos, devoluciones, mora e integración; informe de la Parte 5 y HANDOFF | `0f097c6` |
+| 25–30 | 7 | G7.01–G7.04, tests del frontend base, sistema de diseño e informe | `6f42d61` |
+| 31 | 7 | `frontend/package-lock.json` (pendiente por `@types/node`) | `06689a2` |
+| 42–46 | 10 | Rutas y menú, pruebas, `tsconfig.node.json`, `package-lock.json` e informes | `06689a2` |
+| 32–36 | 8 | H8.01–H8.03, tests e informe | `ee58c8e` |
+| 37–41 | 9 | I9.01–I9.03, tests e informe | `54ad17a` |
+
 
 Filas de la antigua §6 que quedaron cubiertas por `3d92c79` (se conservan como registro de lo que incluía cada unidad de trabajo):
 
@@ -244,7 +244,18 @@ Un `…` al inicio del comando equivale a `bash .claude/skills/autocommit/script
 
 Comandos que alguien con permisos debe ejecutar para confirmar el trabajo hecho. Cada parte añade los suyos.
 
+**Ya ejecutado (09/12/2026, en `frontend/`):** `npx tsc -b` ✔, `npx vitest run` ✔ (19 archivos, 176 pruebas) y `npm run build` ✔. Eso cubre la parte automática de las Partes 7, 8, 9 y 10. **Siguen pendientes** el **backend entero** (Partes 1–6: `npm install`, `prisma generate`, `typecheck`, `lint`, `npm test`, migraciones, integración), Docker y las pruebas manuales contra el sistema real.
+
 ```bash
+# Parte 10 / J10.01–J10.02 — inventario del laboratorio y reportes (requiere Partes 4, 6 y 8; desde la raíz)
+cd frontend && npx tsc -b && npm test && npm run build && cd ..   # 176 pruebas en total (61 nuevas); ya ejecutado el 09/12/2026
+docker compose up -d && docker compose exec backend npm run prisma:seed
+cd frontend && npm run dev                                         # http://localhost:5173
+# encargado.computacion@unihelp.edu: /encargado/recursos → "Nuevo recurso" (solo ofrece Computación), baja con motivo;
+#   un recurso prestado no se puede dar de baja; /reportes → inventario, préstamos y vencidos; "Descargar CSV".
+# auditor@unihelp.edu: /reportes con "Todos los laboratorios"; /encargado/recursos → "No tienes acceso a esta página".
+# estudiante@unihelp.edu: sin "Inventario" ni "Reportes" en el menú; /reportes → "No tienes acceso".
+
 # Parte 9 / I9.01–I9.03 — gestión del Encargado (requiere Partes 5 y 8; desde la raíz)
 cd frontend && npx tsc -b && npm test && npm run build && cd ..   # 115 tests en total (42 nuevos)
 docker compose up -d && docker compose exec backend npm run prisma:seed

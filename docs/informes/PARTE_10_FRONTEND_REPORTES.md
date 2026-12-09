@@ -124,17 +124,14 @@ cd frontend && npm run dev                                         # http://loca
 
 ## 8. Commits
 
-El código de J10.01 y J10.02 ya estaba en el historial, en commits manuales que no siguen Conventional Commits (como W19 y W22). Los cambios de esta parte **no están commiteados** (el usuario pidió no hacer commits); sus comandos están en la cola del HANDOFF §6 (filas 42–46).
+El código de J10.01 y J10.02 ya estaba en el historial, en commits manuales que no siguen Conventional Commits (como W19 y W22). Esta sesión no hizo commits (instrucción del usuario). El usuario commiteó después todo el trabajo de la parte en una sola captura, `06689a2` (no sigue Conventional Commits; HANDOFF §7).
 
 | Hash o "pendiente" | Mensaje |
 |---|---|
 | `54ad17a` | `Parte 09, front encargado, creación del sistema de diseño y complementación de partes preexistentes` (incluye el código de J10.01 y la capa de API y utilidades de J10.02) |
 | `4bfcdb5` | `fixes on the section of filters` (`ReportesPage`, `FiltrosReporte`, `ResultadoReporte`) |
-| pendiente | `feat(J10.01): conectar inventario del laboratorio y reportes a rutas, menú e inicio` |
-| pendiente | `test(J10.01): agregar tests del inventario del laboratorio` |
-| pendiente | `test(J10.02): agregar tests de reportes, navegación y utilidades de la parte 10` |
-| pendiente | `build(G7.01): corregir tsconfig.node.json y actualizar package-lock del frontend` |
-| pendiente | `docs(parte-10): agregar informe de la parte 10 y corregir handoff e informes` |
+| `06689a2` | `fix: sincronizar package-lock del frontend con @types/node y correcion en el plan .md y reportes` (rutas, menú e inicio, las 4 pruebas nuevas, `tsconfig.node.json`, `package-lock.json`, este informe y la corrección de los informes 6–9) |
+| pendiente | `docs(parte-10): actualizar handoff tras el commit de la parte 10` (fila 47 del HANDOFF §6) |
 
 ## 9. Traspaso a la siguiente parte
 
@@ -144,4 +141,4 @@ La siguiente es la **Parte 11 (K11.01–K11.03)** con `backend-developer`. Antes
 2. **K11.01:** el CORS ya está en `backend/src/app.ts` (origen desde `CORS_ORIGIN`, por defecto `http://localhost:5173`). Falta `frontend/src/api/config.ts` (el cliente Axios lee `VITE_API_URL` directamente en `api/axios.ts`; moverlo allí o crear el archivo como indica el plan) y una prueba de las cabeceras CORS. Con el proxy de Vite (`VITE_PROXY_TARGET`) el navegador no cruza orígenes en desarrollo: comprobar también el modo sin proxy.
 3. **K11.02:** crear `docs/pruebas/escenarios-e2e.md` y `resultados-e2e.md` (al menos 5 escenarios). Los escenarios 4 y 5 ya tienen cobertura de interfaz (baja bloqueada, reporte de vencidos y exportación CSV), pero con APIs simuladas: hay que ejecutarlos contra el sistema real.
 4. **K11.03:** `docker-compose.prod.yml`, `docs/manual-usuario.md` y copia de seguridad de la BD. Usar un rol de PostgreSQL sin privilegios para desactivar el trigger de auditoría (informe de la Parte 6, riesgo 3).
-5. Cola de commits del HANDOFF §6, filas 42–46.
+5. Cola de commits del HANDOFF §6 (filas 10 y 47).

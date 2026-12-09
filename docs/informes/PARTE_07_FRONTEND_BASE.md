@@ -107,7 +107,7 @@ cd frontend && npm run dev                                   # abrir http://loca
 | Hash o "pendiente" | Mensaje |
 |---|---|
 | `6f42d61` | `part 6 and 7, changes  on the main view and back-end behaivor` (commit manual del usuario: contiene todo el código de la Parte 7, `docs/diseno/SISTEMA_DISENO.md` y este informe; no sigue Conventional Commits, como W19 y W22). Cubre las filas 25–30 del HANDOFF §6. |
-| pendiente | `build(G7.01): corregir tsconfig.node.json y actualizar package-lock del frontend` (fila 45 del HANDOFF §6; sustituye a la fila 31) |
+| `06689a2` | `fix: sincronizar package-lock del frontend con @types/node y correcion en el plan .md y reportes` (incluye `tsconfig.node.json` y `package-lock.json`; sustituye a la fila 31 del HANDOFF) |
 
 ## 9. Traspaso a la siguiente parte
 
