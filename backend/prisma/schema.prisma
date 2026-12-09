@@ -31,8 +31,11 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider          = "postgresql"
+  url               = env("DATABASE_URL")
+  // Base "sombra" que usa `prisma migrate dev` (la crea docker/init-db). Sin esta línea Prisma
+  // ignora SHADOW_DATABASE_URL y crea/borra una base temporal con el usuario de DATABASE_URL.
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
 }
 
 // -----------------------------------------------------------------------------

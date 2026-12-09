@@ -50,6 +50,9 @@ services:
       - .env
     environment:
       NODE_ENV: development
+      # true = al arrancar carga las cuentas/datos de desarrollo (prisma/seed.ts). Por defecto NO,
+      # para no publicar usuarios con contraseña conocida en un despliegue (Dokploy).
+      SEED_DESARROLLO: ${SEED_DESARROLLO:-false}
       # Dentro de la red de Docker la base de datos está en el host "db", no en localhost.
       DATABASE_URL: postgresql://${POSTGRES_USER:-unihelp}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-unihelp}?schema=public
       SHADOW_DATABASE_URL: postgresql://${POSTGRES_USER:-unihelp}:${POSTGRES_PASSWORD}@db:5432/unihelp_shadow?schema=public

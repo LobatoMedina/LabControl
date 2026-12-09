@@ -86,6 +86,8 @@ docker compose down                                    # parar (conserva los dat
 docker compose down -v                                 # parar y BORRAR la base de datos
 ```
 
+Cuentas de desarrollo: con `SEED_DESARROLLO=true` en `.env` (viene así en `.env.example`) el backend ejecuta `prisma db seed` en cada arranque. También se puede lanzar a mano: `docker compose exec backend npm run prisma:seed`. Todas usan la contraseña `UniHelp2026!` (`admin@unihelp.edu`, `estudiante@unihelp.edu`, `docente@unihelp.edu`, `encargado.computacion@unihelp.edu`, `auditor@unihelp.edu`, `soporte@unihelp.edu`...).
+
 > El script `docker/init-db/01-crear-base-shadow.sql` (crea `unihelp_shadow`) solo se ejecuta cuando el volumen de PostgreSQL está vacío.
 
 ---

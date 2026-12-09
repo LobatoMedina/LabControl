@@ -33,7 +33,10 @@ COPY backend/ ./
 EXPOSE 3000
 # En docker compose el código se monta en /app; node_modules queda en un volumen anónimo.
 # Se regenera el cliente por si schema.prisma cambió desde que se construyó la imagen.
-CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma generate && npm run dev"]
+# Si SEED_DESARROLLO=true se cargan las cuentas y datos de desarrollo (prisma/seed.ts, idempotente).
+# Es opt-in a propósito: las cuentas del seed tienen una contraseña conocida y este target también
+# se puede desplegar en un servidor (Dokploy). Un fallo del seed no impide arrancar la API.
+CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma generate && if [ \"$SEED_DESARROLLO\" = \"true\" ]; then npx prisma db seed || echo '[seed] falló; se continúa sin datos de desarrollo'; fi && npm run dev"]
 
 # -----------------------------------------------------------------------------
 FROM dependencias AS compilacion
