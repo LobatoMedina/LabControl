@@ -3,7 +3,8 @@
 #
 #   cp .env.example .env
 #   docker compose up -d --build
-#   docker compose ps                      # los 3 servicios deben estar "Up"/"healthy"
+#   docker compose ps                      # db, backend, mailpit y frontend "Up"/"healthy"
+#   http://localhost:8025                  # bandeja de Mailpit con los correos enviados (F6.02)
 #   curl http://localhost:3000/api/salud   # {"data":{"estado":"ok"}}
 #
 # Las variables se leen del archivo .env de la raíz (interpolación ${...} y env_file).
@@ -24,7 +25,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (copia .env.example)}
       POSTGRES_DB: ${POSTGRES_DB:-unihelp}
     ports:
-      - '5432:5432'
+      # Puerto del HOST configurable (DB_HOST_PORT) para evitar choques con otro Postgres.
+      # Los contenedores se conectan por la red interna (db:5432), no usan este puerto.
+      - '${DB_HOST_PORT:-5432}:5432'
     volumes:
       - db_datos:/var/lib/postgresql/data
       # Scripts que se ejecutan SOLO al inicializar un volumen vacío (crea unihelp_shadow).
@@ -59,6 +62,9 @@ services:
       # Recarga en caliente con bind mounts de Windows/macOS (los eventos del sistema de
       # archivos no siempre llegan al contenedor).
       CHOKIDAR_USEPOLLING: 'true'
+      # F6.02: en desarrollo los correos van a Mailpit (servicio "mailpit"), no a un SMTP real.
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
     ports:
       - '${PUERTO:-3000}:${PUERTO:-3000}'
     volumes:
@@ -70,12 +76,28 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- "http://localhost:$${PUERTO:-3000}/api/salud" || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 60s
+    networks:
+      - unihelp
+
+  # ---------------------------------------------------------------------------
+  # Mailpit (F6.02): servidor SMTP de pruebas. Recibe todos los correos del backend
+  # (SMTP en el puerto 1025) y los muestra en http://localhost:8025. No envía nada a Internet.
+  # ---------------------------------------------------------------------------
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: unihelp-mailpit
+    restart: unless-stopped
+    ports:
+      - '1025:1025'
+      - '8025:8025'
     networks:
       - unihelp
 

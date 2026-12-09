@@ -43,3 +43,26 @@ export const busquedaDto = z.string().trim().min(1).max(100);
 /** Para `.refine()` de los DTOs de actualización parcial: al menos un campo. */
 export const noVacio = (datos: object): boolean => Object.keys(datos).length > 0;
 export const MENSAJE_NO_VACIO = 'Debe enviar al menos un campo para actualizar.';
+
+/**
+ * (Parte 6) Día `AAAA-MM-DD` en query (filtros de reportes y auditoría) → `Date` a las 00:00 UTC.
+ * El filtro `hasta` es inclusivo: `utils/fechas.util.ts › filtroRangoFechas` llega al final del día.
+ */
+export const fechaDiaDto = z
+  .string()
+  .date('La fecha debe tener el formato AAAA-MM-DD.')
+  .transform((valor) => new Date(`${valor}T00:00:00.000Z`));
+
+/** Filtros `?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (ambos opcionales). */
+export const rangoFechasDto = z.object({
+  desde: fechaDiaDto.optional(),
+  hasta: fechaDiaDto.optional(),
+});
+
+/**
+ * Para `.refine()`: `desde` no puede ser posterior a `hasta`. Comprueba que sean `Date` porque en
+ * zod 3 el refinamiento del objeto se ejecuta aunque alguna fecha haya fallado su validación.
+ */
+export const rangoFechasValido = (datos: { desde?: unknown; hasta?: unknown }): boolean =>
+  !(datos.desde instanceof Date) || !(datos.hasta instanceof Date) || datos.desde <= datos.hasta;
+export const MENSAJE_RANGO_FECHAS = 'La fecha "desde" no puede ser posterior a "hasta".';

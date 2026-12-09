@@ -11,7 +11,9 @@
  *   const db = prisma as unknown as PrismaFalso;
  *   beforeEach(() => reiniciarPrismaFalso(db));
  *
- * Las partes siguientes pueden añadir aquí los modelos que necesiten (prestamo, mora...).
+ * Las partes siguientes pueden añadir aquí los modelos que necesiten (con `modeloFalso()`).
+ * Las transacciones interactivas reciben el mismo cliente falso: `tx.prestamo.updateMany` es el
+ * mismo mock que `prisma.prestamo.updateMany`.
  */
 import { vi } from 'vitest';
 
@@ -19,6 +21,7 @@ import { vi } from 'vitest';
 function modeloFalso() {
   return {
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),
     count: vi.fn(),
@@ -46,8 +49,15 @@ export function crearPrismaFalso() {
     laboratorio: modeloFalso(),
     laboratorioEncargado: modeloFalso(),
     recurso: modeloFalso(),
-    detallePrestamo: { findMany: vi.fn() },
-    prestamo: { count: vi.fn() },
+    // Parte 5 (E5.01–E5.03); la Parte 4 ya usaba prestamo.count y detallePrestamo.findMany.
+    detallePrestamo: modeloFalso(),
+    prestamo: modeloFalso(),
+    mora: modeloFalso(),
+    incidencia: modeloFalso(),
+    configuracionSistema: modeloFalso(),
+    // Parte 6 (F6.03): los servicios escriben con `tx.auditoria.createMany` (registrarAuditorias).
+    // Sin implementación devuelve `undefined`, que basta para los tests que no la comprueban.
+    auditoria: { ...modeloFalso(), createMany: vi.fn() },
     $transaction: vi.fn(),
   };
 }
@@ -61,4 +71,17 @@ export type PrismaFalso = ReturnType<typeof crearPrismaFalso>;
 export function reiniciarPrismaFalso(db: PrismaFalso): void {
   vi.resetAllMocks();
   db.$transaction.mockImplementation(async (fn: (tx: PrismaFalso) => unknown) => fn(db));
+}
+
+/** Entradas escritas en la bitácora (todas las llamadas a `auditoria.createMany`, aplanadas). */
+export function entradasAuditoria(db: PrismaFalso): Array<Record<string, unknown>> {
+  const llamadas = db.auditoria.createMany.mock.calls as unknown as Array<
+    [{ data: Array<Record<string, unknown>> }]
+  >;
+  return llamadas.flatMap(([argumentos]) => argumentos.data);
+}
+
+/** Acciones registradas en la bitácora, en orden. */
+export function accionesAuditadas(db: PrismaFalso): unknown[] {
+  return entradasAuditoria(db).map((entrada) => entrada.accion);
 }

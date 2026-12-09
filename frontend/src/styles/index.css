@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply bg-papel text-tinta antialiased;
+  }
+
+  body {
+    @apply min-h-screen font-sans;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display text-tinta;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-primario ring-offset-2 ring-offset-papel;
+  }
+}
+
+@layer components {
+  .btn-primario {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-primario px-4 py-2 text-sm font-semibold text-white transition hover:bg-primario-hover disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-secundario {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-borde bg-superficie px-4 py-2 text-sm font-semibold text-tinta transition hover:bg-papel-oscuro disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-peligro {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-error px-4 py-2 text-sm font-semibold text-white transition hover:bg-error-oscuro disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .campo {
+    @apply w-full rounded-lg border border-borde bg-superficie px-3 py-2 text-sm text-tinta placeholder:text-silenciado;
+  }
+
+  .tarjeta {
+    @apply rounded-xl border border-borde bg-superficie p-6 shadow-sm;
+  }
+}

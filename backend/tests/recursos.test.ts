@@ -21,7 +21,12 @@ import {
   USUARIOS,
   type UsuarioPrueba,
 } from './helpers/fabricas';
-import { reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
+import {
+  accionesAuditadas,
+  entradasAuditoria,
+  reiniciarPrismaFalso,
+  type PrismaFalso,
+} from './helpers/prisma-falso';
 
 const db = prisma as unknown as PrismaFalso;
 const ADMIN = bearer(USUARIOS.administrador);
@@ -54,6 +59,9 @@ function prepararAltaValida(laboratorioId = 1): void {
 
 beforeEach(() => {
   reiniciarPrismaFalso(db);
+  // W15 (Parte 6): el Encargado de LAB-COMP tiene la asignación vigente en la BD salvo que el test
+  // indique lo contrario.
+  db.laboratorioEncargado.findFirst.mockResolvedValue({ id: 1 });
 });
 
 describe('POST /api/recursos', () => {
@@ -91,6 +99,15 @@ describe('POST /api/recursos', () => {
     expect(db.recurso.findFirst.mock.calls[0]![0].where.OR).toEqual([
       { codigoInterno: 'COMP-LAP-010' },
       { numeroSerie: 'HP450-0010' },
+    ]);
+    // F6.03: el alta queda en la bitácora a nombre del Encargado (id 3).
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 3,
+        accion: 'RECURSO_CREADO',
+        entidad: 'RECURSO',
+        entidadId: '11',
+      }),
     ]);
   });
 
@@ -315,6 +332,8 @@ describe('PUT /api/recursos/:id', () => {
       where: { id: 1 },
       data: { nombre: 'Laptop Dell (teclado ES)', descripcion: null },
     });
+    expect(accionesAuditadas(db)).toEqual(['RECURSO_ACTUALIZADO']);
+    expect(entradasAuditoria(db)[0]!.detalles).toEqual({ campos: ['nombre', 'descripcion'] });
   });
 
   it('un Encargado no edita recursos de otro laboratorio (403)', async () => {
@@ -450,6 +469,18 @@ describe('PATCH /api/recursos/:id/baja (baja lógica)', () => {
     });
     // CHECK recursos_baja_chk: DADO_DE_BAJA exige fecha_baja.
     expect(data.fechaBaja).toBeInstanceOf(Date);
+    // F6.03: baja auditada con el estado anterior y el motivo.
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 3,
+        accion: 'RECURSO_DADO_DE_BAJA',
+        entidadId: '3',
+        detalles: expect.objectContaining({
+          estadoAnterior: 'EN_REPARACION',
+          motivo: 'Placa base dañada sin reparación',
+        }),
+      }),
+    ]);
   });
 
   it('exige motivo (400) y no repite la baja de un recurso ya dado de baja (409)', async () => {
@@ -489,6 +520,79 @@ describe('PATCH /api/recursos/:id/baja (baja lógica)', () => {
     expect(otroLaboratorio.body.error.codigo).toBe('LABORATORIO_FUERA_DE_ALCANCE');
     expect(auditor.status).toBe(403);
     expect(auditor.body.error.codigo).toBe('ROL_INSUFICIENTE');
+    expect(db.recurso.update).not.toHaveBeenCalled();
+  });
+});
+
+// =============================================================================================
+// W15 (Parte 6): el Encargado debe seguir asignado EN LA BD, aunque su token diga lo contrario.
+// =============================================================================================
+
+describe('W15 — asignación vigente del Encargado en las escrituras de recursos', () => {
+  it('un Encargado desasignado (o bloqueado) con el token aún vigente no crea, edita ni da de baja (403)', async () => {
+    db.laboratorioEncargado.findFirst.mockResolvedValue(null);
+    db.recurso.findUnique.mockResolvedValue(filaRecurso({ id: 1, laboratorioId: 1 }));
+
+    const crear = await request(app)
+      .post('/api/recursos')
+      .set('Authorization', ENCARGADO_COMP)
+      .send(nuevoRecurso);
+    const editar = await request(app)
+      .put('/api/recursos/1')
+      .set('Authorization', ENCARGADO_COMP)
+      .send({ nombre: 'Otro nombre' });
+    const baja = await request(app)
+      .patch('/api/recursos/1/baja')
+      .set('Authorization', ENCARGADO_COMP)
+      .send({ motivo: 'Obsoleto' });
+
+    for (const res of [crear, editar, baja]) {
+      expect(res.status).toBe(403);
+      expect(res.body.error.codigo).toBe('ENCARGADO_NO_VIGENTE');
+    }
+    expect(db.laboratorioEncargado.findFirst).toHaveBeenCalledWith({
+      where: { laboratorioId: 1, usuarioId: 3, fechaFin: null, usuario: { estado: 'ACTIVO' } },
+      select: { id: true },
+    });
+    expect(db.recurso.create).not.toHaveBeenCalled();
+    expect(db.recurso.update).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.auditoria.createMany).not.toHaveBeenCalled();
+  });
+
+  it('el Administrador no necesita asignación: no se consulta laboratorios_encargados', async () => {
+    prepararAltaValida(2);
+    db.recurso.create.mockResolvedValue(filaRecurso({ id: 12, laboratorioId: 2 }));
+
+    const res = await request(app)
+      .post('/api/recursos')
+      .set('Authorization', ADMIN)
+      .send({ ...nuevoRecurso, laboratorioId: 2 });
+
+    expect(res.status).toBe(201);
+    expect(db.laboratorioEncargado.findFirst).not.toHaveBeenCalled();
+    expect(entradasAuditoria(db)[0]).toMatchObject({ usuarioId: 5, accion: 'RECURSO_CREADO' });
+  });
+
+  it('al mover un recurso, también exige la asignación vigente en el laboratorio de destino', async () => {
+    const encargadoDosLabs: UsuarioPrueba = {
+      id: 3,
+      roles: ['ENCARGADO_LAB'],
+      laboratorios: [1, 2],
+    };
+    db.recurso.findUnique.mockResolvedValue(filaRecurso({ id: 1, laboratorioId: 1 }));
+    db.laboratorioEncargado.findFirst
+      .mockResolvedValueOnce({ id: 1 }) // vigente en LAB-COMP (origen)
+      .mockResolvedValueOnce(null); // ya no en LAB-ELEC (destino)
+
+    const res = await request(app)
+      .put('/api/recursos/1')
+      .set('Authorization', bearer(encargadoDosLabs))
+      .send({ laboratorioId: 2 });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.codigo).toBe('ENCARGADO_NO_VIGENTE');
+    expect(db.laboratorioEncargado.findFirst.mock.calls[1]![0].where.laboratorioId).toBe(2);
     expect(db.recurso.update).not.toHaveBeenCalled();
   });
 });

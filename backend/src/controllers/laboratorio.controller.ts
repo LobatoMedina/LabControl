@@ -36,21 +36,24 @@ export async function obtenerLaboratorio(req: Request, res: Response): Promise<v
 
 /** POST /api/laboratorios → 201 */
 export async function crearLaboratorio(req: Request, res: Response): Promise<void> {
+  const actor = obtenerUsuarioAutenticado(req);
   const datos = crearLaboratorioDto.parse(req.body ?? {});
-  res.status(201).json({ data: await laboratorioService.crearLaboratorio(datos) });
+  res.status(201).json({ data: await laboratorioService.crearLaboratorio(datos, actor.id) });
 }
 
 /** PUT /api/laboratorios/:id */
 export async function actualizarLaboratorio(req: Request, res: Response): Promise<void> {
+  const actor = obtenerUsuarioAutenticado(req);
   const { id } = idParamDto.parse(req.params);
   const datos = actualizarLaboratorioDto.parse(req.body ?? {});
-  res.json({ data: await laboratorioService.actualizarLaboratorio(id, datos) });
+  res.json({ data: await laboratorioService.actualizarLaboratorio(id, datos, actor.id) });
 }
 
 /** DELETE /api/laboratorios/:id — baja lógica; devuelve el laboratorio desactivado. */
 export async function desactivarLaboratorio(req: Request, res: Response): Promise<void> {
+  const actor = obtenerUsuarioAutenticado(req);
   const { id } = idParamDto.parse(req.params);
-  res.json({ data: await laboratorioService.desactivarLaboratorio(id) });
+  res.json({ data: await laboratorioService.desactivarLaboratorio(id, actor.id) });
 }
 
 /** GET /api/laboratorios/:laboratorioId/encargados?historial=true */
@@ -63,23 +66,33 @@ export async function listarEncargados(req: Request, res: Response): Promise<voi
 
 /** POST /api/laboratorios/:laboratorioId/encargados → 201 */
 export async function asignarEncargado(req: Request, res: Response): Promise<void> {
+  const actor = obtenerUsuarioAutenticado(req);
   const { laboratorioId } = laboratorioParamDto.parse(req.params);
   const { usuarioId } = asignarEncargadoDto.parse(req.body ?? {});
-  const asignacion = await laboratorioService.asignarEncargado(laboratorioId, usuarioId);
+  const asignacion = await laboratorioService.asignarEncargado(laboratorioId, usuarioId, actor.id);
   res.status(201).json({ data: asignacion });
 }
 
 /** PUT /api/laboratorios/:laboratorioId/encargados/:usuarioId — sustitución. */
 export async function sustituirEncargado(req: Request, res: Response): Promise<void> {
+  const actor = obtenerUsuarioAutenticado(req);
   const { laboratorioId, usuarioId } = encargadoParamDto.parse(req.params);
   const { sustitutoId } = sustituirEncargadoDto.parse(req.body ?? {});
   res.json({
-    data: await laboratorioService.sustituirEncargado(laboratorioId, usuarioId, sustitutoId),
+    data: await laboratorioService.sustituirEncargado(
+      laboratorioId,
+      usuarioId,
+      sustitutoId,
+      actor.id,
+    ),
   });
 }
 
 /** DELETE /api/laboratorios/:laboratorioId/encargados/:usuarioId — cierra la asignación. */
 export async function desasignarEncargado(req: Request, res: Response): Promise<void> {
+  const actor = obtenerUsuarioAutenticado(req);
   const { laboratorioId, usuarioId } = encargadoParamDto.parse(req.params);
-  res.json({ data: await laboratorioService.desasignarEncargado(laboratorioId, usuarioId) });
+  res.json({
+    data: await laboratorioService.desasignarEncargado(laboratorioId, usuarioId, actor.id),
+  });
 }

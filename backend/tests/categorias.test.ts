@@ -14,7 +14,12 @@ vi.mock('../prisma/prisma', async () => {
 import { prisma } from '../prisma/prisma';
 import { app } from '../src/app';
 import { bearer, filaCategoria, USUARIOS, type UsuarioPrueba } from './helpers/fabricas';
-import { reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
+import {
+  accionesAuditadas,
+  entradasAuditoria,
+  reiniciarPrismaFalso,
+  type PrismaFalso,
+} from './helpers/prisma-falso';
 
 const db = prisma as unknown as PrismaFalso;
 const ADMIN = bearer(USUARIOS.administrador);
@@ -54,6 +59,16 @@ describe('POST /api/categorias (solo Administrador)', () => {
       equals: 'Cables y adaptadores',
       mode: 'insensitive',
     });
+    // F6.03: alta auditada a nombre del Administrador (id 5) en la misma transacción.
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 5,
+        accion: 'CATEGORIA_CREADA',
+        entidad: 'CATEGORIA',
+        entidadId: '5',
+      }),
+    ]);
   });
 
   it('rechaza un nombre que ya existe (409 CATEGORIA_DUPLICADA)', async () => {
@@ -207,6 +222,7 @@ describe('PUT y DELETE /api/categorias/:id (solo Administrador)', () => {
     expect(db.categoria.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 3 }, data: { activo: false } }),
     );
+    expect(accionesAuditadas(db)).toEqual(['CATEGORIA_DESACTIVADA']);
   });
 
   it('un Encargado no puede editar ni desactivar categorías (403)', async () => {

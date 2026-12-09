@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import { capturarContextoAuditoria } from './middleware/auditoria.middleware';
 import { manejarErrores, rutaNoEncontrada } from './middleware/error.middleware';
 import { apiRouter } from './routes';
 
@@ -19,6 +20,9 @@ export function crearApp(): Express {
     }),
   );
   app.use(express.json());
+  // F6.03: IP y User-Agent de la petición para la bitácora. Va DESPUÉS de express.json() para que
+  // el contexto asíncrono no se pierda en los eventos de lectura del cuerpo.
+  app.use(capturarContextoAuditoria);
 
   app.use('/api', apiRouter);
 

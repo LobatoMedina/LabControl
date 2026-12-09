@@ -14,7 +14,7 @@ vi.mock('../prisma/prisma', async () => {
 import { prisma } from '../prisma/prisma';
 import { app } from '../src/app';
 import { bearer, filaUsuario, USUARIOS, type UsuarioPrueba } from './helpers/fabricas';
-import { reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
+import { entradasAuditoria, reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
 
 const db = prisma as unknown as PrismaFalso;
 const ADMIN = bearer(USUARIOS.administrador);
@@ -277,6 +277,15 @@ describe('PUT /api/usuarios/:id/rol (solo Administrador)', () => {
       data: [{ usuarioId: 1, rolId: 2 }],
       skipDuplicates: true,
     });
+    // F6.03 (W14): cambio de roles auditado a nombre del Administrador (id 5).
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 5,
+        accion: 'USUARIO_ROLES_CAMBIADOS',
+        entidadId: '1',
+        detalles: { anteriores: ['ESTUDIANTE'], nuevos: ['DOCENTE'] },
+      }),
+    ]);
   });
 
   it('rechaza roles inválidos (400) y usuarios no-Admin (403)', async () => {
@@ -347,6 +356,15 @@ describe('PATCH /api/usuarios/:id/estado (solo Administrador, Conflicto 6)', () 
       estado: 'BLOQUEADO',
       motivoBloqueo: 'Préstamo vencido',
     });
+    // F6.03 (W14): cambio de estado auditado.
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 5,
+        accion: 'USUARIO_ESTADO_CAMBIADO',
+        entidadId: '1',
+        detalles: { anterior: 'ACTIVO', nuevo: 'BLOQUEADO', motivo: 'Préstamo vencido' },
+      }),
+    ]);
   });
 
   it('exige motivo para bloquear (400)', async () => {
