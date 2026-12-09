@@ -98,29 +98,31 @@ services:
       - interna
 
   # ---------------------------------------------------------------------------
-  # Frontend: React + Vite (dev server en el puerto 5173)
-  # Solo recibe las variables que necesita (no se le pasa el .env completo con secretos).
+  # Frontend: build estático de React servido por nginx (etapa "produccion" del Dockerfile).
+  # Ya NO se usa el dev server de Vite: servía ~80 módulos sin minificar (2,6 MB) en cada
+  # carga y era muy lento a través de Traefik. nginx sirve 2 archivos (~170 KB con gzip) y
+  # reenvía /api a backend:3000 (docker/nginx/frontend.conf).
+  # Para desarrollar con recarga en caliente: cd frontend && npm run dev (fuera de Docker).
   # ---------------------------------------------------------------------------
   frontend:
     build:
       context: .
       dockerfile: docker/Dockerfile.frontend
-      target: desarrollo
+      target: produccion
+      args:
+        # Vite incrusta las variables VITE_* al compilar, no en tiempo de ejecución.
+        VITE_API_URL: ${VITE_API_URL:-/api}
     restart: unless-stopped
-    environment:
-      NODE_ENV: development
-      VITE_API_URL: ${VITE_API_URL:-/api}
-      # Destino del proxy /api de Vite (lo usa vite.config.ts, que crea la Parte 7).
-      VITE_PROXY_TARGET: http://backend:${PUERTO:-3000}
-      CHOKIDAR_USEPOLLING: 'true'
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
     expose:
-      - '5173'
+      - '80'
     depends_on:
       - backend
+    labels:
+      # El contenedor está en dos redes; sin esto Traefik puede elegir su IP de "interna"
+      # (internal: true, inalcanzable para Traefik) y las peticiones esperan hasta el timeout.
+      - traefik.docker.network=dokploy-network
     networks:
+      # interna: para que nginx llegue al backend. dokploy-network: para que Traefik llegue a nginx.
       - interna
       - dokploy-network
 
@@ -131,7 +133,7 @@ networks:
     driver: bridge
     internal: true
 
-  # Red de Dokploy (Traefik). SOLO el frontend se une: Traefik enruta el dominio a frontend:5173.
+  # Red de Dokploy (Traefik). SOLO el frontend se une: Traefik enruta el dominio a frontend:80.
   # Debe existir: en Dokploy ya existe; en local, `docker network create dokploy-network`.
   dokploy-network:
     external: true

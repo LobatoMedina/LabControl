@@ -73,7 +73,7 @@ curl http://localhost:3000/api/salud
 |---|---|---|
 | `db` | `localhost:5432` | PostgreSQL 16; datos en el volumen `unihelp-db-datos` |
 | `backend` | `http://localhost:3000/api` | Aplica las migraciones de Prisma al arrancar y recarga en caliente |
-| `frontend` | `http://localhost:5173` | Dev server de Vite (la aplicación se crea en la Parte 7) |
+| `frontend` | puerto `80` del contenedor | Build estático servido por nginx, que reenvía `/api` al backend. En Dokploy el dominio apunta a `frontend:80` por `dokploy-network`. Recarga en caliente: `cd frontend && npm run dev` (Vite, `http://localhost:5173`) |
 
 Comandos útiles:
 
