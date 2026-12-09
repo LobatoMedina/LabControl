@@ -69,7 +69,22 @@ export function InicioPage() {
               Registra el estado de los recursos que te devuelven.
             </p>
           </Link>
+          <Link to="/encargado/recursos" className="tarjeta block transition hover:border-primario">
+            <h2 className="text-xl">Inventario del laboratorio</h2>
+            <p className="mt-2 text-sm text-silenciado">
+              Da de alta, edita y da de baja los recursos de tus laboratorios.
+            </p>
+          </Link>
         </>
+      )}
+
+      {tieneAlgunRol(usuario, ['ENCARGADO_LAB', 'AUDITOR']) && (
+        <Link to="/reportes" className="tarjeta block transition hover:border-primario">
+          <h2 className="text-xl">Reportes</h2>
+          <p className="mt-2 text-sm text-silenciado">
+            Consulta y exporta el inventario, los préstamos y los vencidos.
+          </p>
+        </Link>
       )}
 
       <Link to="/perfil" className="tarjeta block transition hover:border-primario">

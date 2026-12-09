@@ -1,7 +1,9 @@
 # Informe de Ejecución — Parte 09: Frontend del Encargado (bandeja, aprobación/rechazo y devoluciones)
 
 **Tareas:** I9.01, I9.02, I9.03  **Agente:** `frontend-designer` (ejecutado en la sesión principal)  **Fecha:** 09/12/2026
-**Estado:** Completada con validación pendiente
+**Estado:** Completada con validación pendiente (frontend validado el 09/12/2026; falta la prueba contra el backend real)
+
+> **Actualización 09/12/2026:** en la sesión de la Parte 10 se ejecutó el frontend: `npx tsc -b` sin errores, `npx vitest run` con **176 pruebas pasando** (115 hasta la Parte 9, 42 de ellas de esta parte; las 61 restantes son de la Parte 10) y `npm run build` correcto. Donde las tablas de §5 dicen "⚠️ no ejecutada", léase "✔ ejecutada con APIs simuladas", y el párrafo "Estado de validación" de §5 ya no es cierto. Sigue pendiente la prueba manual contra el backend (Docker).
 
 ## 1. Análisis previo
 
@@ -103,11 +105,7 @@ cd frontend && npm run dev   # http://localhost:5173
 
 | Hash o "pendiente" | Mensaje |
 |---|---|
-| pendiente | `feat(I9.01): agregar bandeja de solicitudes pendientes` |
-| pendiente | `feat(I9.02): agregar aprobación y rechazo de préstamos` |
-| pendiente | `feat(I9.03): agregar registro de devoluciones con mora` |
-| pendiente | `test(I9.01): agregar tests de la gestión de préstamos del encargado` |
-| pendiente | `docs(parte-09): agregar informe de la parte 9 y actualizar handoff` |
+| `54ad17a` | `Parte 09, front encargado, creación del sistema de diseño y complementación de partes preexistentes` (commit manual del usuario: código de la Parte 9, tests e informe; además arrastra el código de J10.01 y la capa de API de J10.02, que son de la Parte 10; no sigue Conventional Commits, como W19 y W22). Cubre las filas 37–41 del HANDOFF §6. |
 
 ## 9. Traspaso a la siguiente parte
 

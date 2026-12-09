@@ -36,7 +36,7 @@ Todo agente que ejecute una parte debe:
 | **5** | **Fase E:** E5.01 (solicitud), E5.02 (aprobación/rechazo), E5.03 (devolución y mora) | `backend-developer` | 4 | `PARTE_05_PRESTAMOS.md` |
 | **6** | **Fase F:** F6.01 (reportes), F6.02 (correo SMTP), F6.03 (auditoría inmutable) | `backend-developer` | 5 | `PARTE_06_REPORTES_AUDITORIA.md` |
 | **7** | **Fase G:** G7.01 (proyecto React + sistema de diseño), G7.02 (login/registro), G7.03 (perfil), G7.04 (admin usuarios) | `frontend-designer` | 3 (API auth/usuarios) | `PARTE_07_FRONTEND_BASE.md` |
-| **8** | **Fase H:** H8.01 (catálogo), H8.02 (solicitud de préstamo), H8.03 (mis préstamos) | `frontend-designer` | 7, 5 | `PARTE_08_FRONTEND_CATALOGO.md` |
+| **8** | **Fase H:** H8.01 (catálogo), H8.02 (solicitud de préstamo), H8.03 (mis préstamos) | `frontend-designer` | 7, 5 | `PARTE_08_CATALOGO_PRESTAMOS.md` |
 | **9** | **Fase I:** I9.01 (bandeja), I9.02 (aprobar/rechazar), I9.03 (devoluciones) | `frontend-designer` | 8, 5 | `PARTE_09_FRONTEND_ENCARGADO.md` |
 | **10** | **Fase J:** J10.01 (recursos del laboratorio), J10.02 (reportes) | `frontend-designer` | 9, 6 | `PARTE_10_FRONTEND_REPORTES.md` |
 | **11** | **Fase K:** K11.01 (CORS e integración), K11.02 (escenarios E2E), K11.03 (despliegue y manual) | `backend-developer` | 1–10 | `PARTE_11_INTEGRACION_DESPLIEGUE.md` |

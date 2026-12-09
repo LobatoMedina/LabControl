@@ -1,7 +1,9 @@
 # Informe de Ejecución — Parte 07: Frontend base (autenticación, perfil y administración de usuarios)
 
 **Tareas:** G7.01, G7.02, G7.03, G7.04  **Agente:** `frontend-designer` (ejecutado en la sesión principal)  **Fecha:** 09/12/2026
-**Estado:** Completada con validación pendiente
+**Estado:** Completada con validación pendiente (frontend validado el 09/12/2026; falta la prueba contra el backend real)
+
+> **Actualización 09/12/2026:** en la sesión de la Parte 10 sí se pudo ejecutar el frontend: `npx tsc -b` sin errores (tras corregir `tsconfig.node.json` e instalar `@types/node`, W25), `npx vitest run` con **176 pruebas pasando** (incluidas las 21 de esta parte) y `npm run build` correcto. Donde las tablas de §5 dicen "⚠️ no ejecutada", léase "✔ ejecutada con APIs simuladas". Sigue pendiente la prueba manual contra el backend (Docker).
 
 ## 1. Análisis previo
 
@@ -104,12 +106,8 @@ cd frontend && npm run dev                                   # abrir http://loca
 
 | Hash o "pendiente" | Mensaje |
 |---|---|
-| pendiente | `feat(G7.01): configurar proyecto React, Tailwind, Axios y rutas protegidas` |
-| pendiente | `feat(G7.02): agregar pantallas de login y registro` |
-| pendiente | `feat(G7.03): agregar perfil de usuario` |
-| pendiente | `feat(G7.04): agregar administración de usuarios y roles` |
-| pendiente | `test(G7.01): agregar tests del frontend base` |
-| pendiente | `docs(parte-07): agregar sistema de diseño, informe y handoff` |
+| `6f42d61` | `part 6 and 7, changes  on the main view and back-end behaivor` (commit manual del usuario: contiene todo el código de la Parte 7, `docs/diseno/SISTEMA_DISENO.md` y este informe; no sigue Conventional Commits, como W19 y W22). Cubre las filas 25–30 del HANDOFF §6. |
+| pendiente | `build(G7.01): corregir tsconfig.node.json y actualizar package-lock del frontend` (fila 45 del HANDOFF §6; sustituye a la fila 31) |
 
 ## 9. Traspaso a la siguiente parte
 

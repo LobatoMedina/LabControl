@@ -29,7 +29,11 @@ export function Layout() {
     enlaces.push(
       { to: '/encargado/solicitudes', texto: 'Solicitudes' },
       { to: '/encargado/devoluciones', texto: 'Devoluciones' },
+      { to: '/encargado/recursos', texto: 'Inventario' },
     );
+  }
+  if (tieneAlgunRol(usuario, ['ENCARGADO_LAB', 'AUDITOR'])) {
+    enlaces.push({ to: '/reportes', texto: 'Reportes' });
   }
   enlaces.push({ to: '/perfil', texto: 'Mi perfil' });
   if (tieneAlgunRol(usuario, ['ADMINISTRADOR'])) {

@@ -2,17 +2,18 @@
 
 > **Léelo primero.** Cada agente lo lee al empezar su parte y lo actualiza al terminar. Contiene el estado real, lo que debe hacer el siguiente agente y lo que quedó pendiente.
 
-**Última actualización:** 09/12/2026 — Parte 8 (`frontend-designer`: H8.01–H8.03, catálogo, solicitud de préstamo y mis préstamos; código sin commitear, ver §6 filas 32–36)
+**Última actualización:** 09/12/2026 — Parte 10 (`frontend-designer`: J10.01–J10.02, inventario del laboratorio y reportes conectados a rutas y menú, con 61 pruebas nuevas; **primera validación real del frontend**; cambios sin commitear, ver §6 filas 42–46)
 
 ---
 
 ## 1. Siguiente acción
 
-**Siguiente parte:** **Parte 10 (J10.01–J10.02, recursos del laboratorio y reportes)**. Antes, validar las Partes 1–9 (§8): ninguna se ha ejecutado.
-**Agente:** `frontend-designer` para la Parte 10. Para validar, `backend-developer` o cualquiera con permisos de `npm`, `docker` y `git commit`.
-**Leer antes:** `docs/diseno/SISTEMA_DISENO.md` (tokens, componentes y §3.3), `docs/informes/PARTE_09_FRONTEND_ENCARGADO.md` (§9 Traspaso), `PLAN_DESARROLLO.md` (J10.01–J10.02) y `matriz_actores.md` (reportes e inventario).
-**Antes de empezar:** ejecutar las filas pendientes de §6 (a partir de la 32) y, si hay permisos, la validación de §8 de las Partes 1–9.
-**Nota de alcance:** las partes 8 y 9 están escritas pero **sin commitear** (W34). El protocolo del plan exige una parte cerrada (con informe y handoff) antes de la siguiente, así que se van en orden.
+**Siguiente parte:** **Parte 11 (K11.01–K11.03, integración, E2E y despliegue)**. Antes, **validar el backend** (Partes 1–6; §8): no se ha ejecutado nunca y en esta sesión ni siquiera tiene `node_modules` ni cliente Prisma generado.
+**Agente:** `backend-developer` para la Parte 11. Para validar, cualquiera con permisos de `npm`, `docker` y `git commit`.
+**Leer antes:** `docs/informes/PARTE_10_FRONTEND_REPORTES.md` (§9 Traspaso), `PLAN_DESARROLLO.md` (K11.01–K11.03; J10.02 está truncada en el plan) y el informe de la Parte 6 (§7: muestreo del job de notificaciones y rol de PostgreSQL sin privilegios).
+**Antes de empezar:** (1) validar el backend con la §8; (2) ejecutar la cola de §6 (filas 10 y 42–46) cuando el usuario decida commitear.
+**Estado de validación:** el **frontend (Partes 7–10) está validado** desde el 09/12/2026: `npx tsc -b` sin errores, `npx vitest run` con 176 pruebas pasando y `npm run build` correcto. Las pruebas usan APIs simuladas; falta probarlo contra el backend real (K11.02).
+**Nota de alcance:** esta sesión **no hizo commits** (instrucción del usuario). Los cambios de la Parte 10 y las correcciones de documentación están en el árbol de trabajo.
 
 ---
 
@@ -26,14 +27,14 @@
 | 3 | C3.01–C3.03 | 🟡 Implementada; tests (60 nuevos), `tsc` y ESLint sin ejecutar | `informes/PARTE_03_AUTH_USUARIOS.md` |
 | 4 | D4.01–D4.02 | 🟡 Implementada; tests (58 unitarios + 5 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_04_INVENTARIO.md` |
 | 5 | E5.01–E5.03 | 🟡 Implementada; tests (49 unitarios + 8 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_05_PRESTAMOS.md` |
-| 6 | F6.01–F6.03 | 🟡 Implementada en `4142db6`; tests (43 unitarios + 6 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_06_REPORTES_AUDITORIA.md` |
-| 7 | G7.01–G7.04 | 🟡 Implementada (frontend base: Vite, Tailwind, Axios, AuthContext, login, registro, perfil y administración de usuarios); `npm install`, Vitest (21 tests) y `vite build` sin ejecutar | `informes/PARTE_07_FRONTEND_BASE.md` |
-| 8 | H8.01–H8.03 | 🟡 Implementada (catálogo, solicitud con resumen y mis préstamos); `tsc -b`, Vitest (52 tests nuevos, 73 en total) y `vite build` sin ejecutar | `informes/PARTE_08_CATALOGO_PRESTAMOS.md` |
-| 9 | I9.01–I9.03 | 🟡 Implementada (bandeja, aprobar/rechazar y devoluciones con mora); `tsc -b`, Vitest (42 tests nuevos, 115 en total) y `vite build` sin ejecutar | `informes/PARTE_09_FRONTEND_ENCARGADO.md` |
-| 10 | J10.01–J10.02 | ⏳ Pendiente | — |
+| 6 | F6.01–F6.03 | 🟡 Implementada en `4142db6`; tests (43 unitarios + 6 de integración), `tsc` y ESLint sin ejecutar. Informe reescrito con la plantilla el 09/12/2026 | `informes/PARTE_06_REPORTES_AUDITORIA.md` |
+| 7 | G7.01–G7.04 | 🟢 Implementada (`6f42d61`); **frontend validado el 09/12/2026** (`tsc -b`, Vitest y `vite build`); sin probar contra el backend real | `informes/PARTE_07_FRONTEND_BASE.md` |
+| 8 | H8.01–H8.03 | 🟢 Implementada (`ee58c8e`); frontend validado el 09/12/2026; sin probar contra el backend real | `informes/PARTE_08_CATALOGO_PRESTAMOS.md` |
+| 9 | I9.01–I9.03 | 🟢 Implementada (`54ad17a`); frontend validado el 09/12/2026; sin probar contra el backend real | `informes/PARTE_09_FRONTEND_ENCARGADO.md` |
+| 10 | J10.01–J10.02 | 🟢 Implementada y conectada (código en `54ad17a` y `4bfcdb5`; rutas, menú, pruebas e informe sin commitear); **176 pruebas del frontend pasan**, `tsc -b` y `vite build` correctos; sin probar contra el backend real | `informes/PARTE_10_FRONTEND_REPORTES.md` |
 | 11 | K11.01–K11.03 | ⏳ Pendiente | — |
 
-Leyenda: ✔ completada y validada · 🟡 implementada con validación pendiente · ⏳ pendiente · ⛔ bloqueada.
+Leyenda: ✔ completada y validada de extremo a extremo · 🟢 frontend validado (compila, pruebas con API simulada, build); falta probarlo contra el sistema real · 🟡 implementada con validación pendiente · ⏳ pendiente · ⛔ bloqueada.
 
 ---
 
@@ -51,7 +52,9 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 - (Parte 4) Igual que en la Parte 3: solo lectura y escritura de archivos y `git status`. `.claude/` ya existe en el repositorio (skills `autocommit` y `frontend-design` y agentes, incluidos en el commit `3d92c79`).
 - (Parte 5) Igual: `npm test` desde `backend/` requiere aprobación (se intentó una vez). Funcionan `git status`, `git log` y `git show --stat`.
 
-**Consecuencia:** hasta que alguien con permisos ejecute la validación, todo el código se verifica **solo por revisión estática**. Inténtalo una vez; si falla, no insistas y documenta los comandos de validación en tu informe.
+- **(Sesión del 09/12/2026, Parte 10, interactiva):** `npm install`, `npx tsc -b`, `npx vitest run` y `npm run build` **funcionaron en `frontend/`** (usar rutas con `cd "<raíz>/frontend" && …`). El backend no tiene `node_modules` ni cliente Prisma generado, y Docker no se probó. Esa sesión no hizo commits por instrucción del usuario.
+
+**Consecuencia:** el **frontend ya se valida de verdad** (en la sesión del 09/12/2026). El **backend** y Docker se verifican **solo por revisión estática** hasta que alguien ejecute la §8. Inténtalo una vez; si falla, no insistas y documenta los comandos de validación en tu informe.
 
 ---
 

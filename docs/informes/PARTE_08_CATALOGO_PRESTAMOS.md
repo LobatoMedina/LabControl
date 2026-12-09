@@ -1,7 +1,11 @@
 # Informe de Ejecución — Parte 08: Frontend de catálogo, solicitud de préstamo y mis préstamos
 
 **Tareas:** H8.01, H8.02, H8.03  **Agente:** `frontend-designer` (ejecutado en la sesión principal)  **Fecha:** 09/12/2026
-**Estado:** Completada con validación pendiente
+**Estado:** Completada con validación pendiente (frontend validado el 09/12/2026; falta la prueba contra el backend real)
+
+> **Actualización 09/12/2026:** en la sesión de la Parte 10 se ejecutó el frontend: `npx tsc -b` sin errores, `npx vitest run` con **176 pruebas pasando** (73 de las partes 7 y 8, 52 de ellas de esta parte) y `npm run build` correcto. Donde las tablas de §5 dicen "⚠️ no ejecutada", léase "✔ ejecutada con APIs simuladas". Sigue pendiente la prueba manual contra el backend (Docker).
+>
+> **Nombre del archivo:** `docs/PLAN_POR_PARTES.md` lo llamaba `PARTE_08_FRONTEND_CATALOGO.md`; el archivo real es `PARTE_08_CATALOGO_PRESTAMOS.md`. Se corrigió la tabla del plan, no el archivo, para no romper las referencias del HANDOFF.
 
 ## 1. Análisis previo
 
@@ -121,11 +125,7 @@ cd frontend && npm run dev   # http://localhost:5173
 
 | Hash o "pendiente" | Mensaje |
 |---|---|
-| pendiente | `feat(H8.01): agregar catálogo de recursos con filtros` |
-| pendiente | `feat(H8.02): agregar solicitud de préstamo con resumen` |
-| pendiente | `feat(H8.03): agregar pantalla de mis préstamos` |
-| pendiente | `test(H8.01): agregar tests del catálogo y los préstamos del usuario` |
-| pendiente | `docs(parte-08): agregar informe de la parte 8 y actualizar handoff` |
+| `ee58c8e` | `Part 08, creation of the catalog` (commit manual del usuario: código de la Parte 8, tests e informe; no sigue Conventional Commits, como W19 y W22). Cubre las filas 32–36 del HANDOFF §6. |
 
 ## 9. Traspaso a la siguiente parte
 

@@ -11,6 +11,8 @@ import { SolicitarPrestamoPage } from '../pages/SolicitarPrestamoPage';
 import { MisPrestamosPage } from '../pages/MisPrestamosPage';
 import { SolicitudesPendientesPage } from '../pages/SolicitudesPendientesPage';
 import { DevolucionesPage } from '../pages/DevolucionesPage';
+import { RecursosLabPage } from '../pages/RecursosLabPage';
+import { ReportesPage } from '../pages/ReportesPage';
 import { NoAutorizadoPage } from '../pages/NoAutorizadoPage';
 import { ROLES_SOLICITANTES } from '../utils/roles';
 import { RutaProtegida } from './RutaProtegida';
@@ -69,6 +71,24 @@ export function AppRoutes() {
           element={
             <RutaProtegida roles={['ENCARGADO_LAB']}>
               <DevolucionesPage />
+            </RutaProtegida>
+          }
+        />
+        {/* J10.01: el backend deja escribir recursos al ENCARGADO_LAB de ese laboratorio y al ADMINISTRADOR. */}
+        <Route
+          path="/encargado/recursos"
+          element={
+            <RutaProtegida roles={['ENCARGADO_LAB']}>
+              <RecursosLabPage />
+            </RutaProtegida>
+          }
+        />
+        {/* J10.02: /api/reportes admite ENCARGADO_LAB y AUDITOR (el ADMINISTRADOR pasa por checkRole). */}
+        <Route
+          path="/reportes"
+          element={
+            <RutaProtegida roles={['ENCARGADO_LAB', 'AUDITOR']}>
+              <ReportesPage />
             </RutaProtegida>
           }
         />
