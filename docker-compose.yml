@@ -110,16 +110,16 @@ services:
       # Destino del proxy /api de Vite (lo usa vite.config.ts, que crea la Parte 7).
       VITE_PROXY_TARGET: http://backend:${PUERTO:-3000}
       CHOKIDAR_USEPOLLING: 'true'
-    ports:
-      - '${FRONTEND_HOST_PORT:-5173}:5173'
     volumes:
       - ./frontend:/app
       - /app/node_modules
+    expose:
+      - '5173'
     depends_on:
       - backend
     networks:
       - interna
-      - publica
+      - dokploy-network
 
 networks:
   # Red PRIVADA (db, backend, mailpit, frontend): internal=true -> sin Internet ni puertos al host.
@@ -127,10 +127,11 @@ networks:
     name: unihelp-interna
     driver: bridge
     internal: true
-  # Bridge con Internet: SOLO el frontend (unico punto expuesto).
-  publica:
-    name: unihelp-publica
-    driver: bridge
+
+  # Red de Dokploy (Traefik). SOLO el frontend se une: Traefik enruta el dominio a frontend:5173.
+  # Debe existir: en Dokploy ya existe; en local, `docker network create dokploy-network`.
+  dokploy-network:
+    external: true
 
 volumes:
   # Datos persistentes de PostgreSQL. `docker compose down -v` los BORRA.
