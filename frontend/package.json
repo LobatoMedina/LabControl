@@ -2,7 +2,7 @@
   "name": "unihelp-frontend",
   "version": "0.1.0",
   "private": true,
-  "description": "Interfaz web de UniHelp (React + TypeScript + Vite). La Parte 7 (G7.01) completa la configuración.",
+  "description": "Interfaz web de UniHelp (React + TypeScript + Vite).",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -24,6 +24,7 @@
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@types/react": "^18.3.12",
+    "@types/node": "^22.10.0",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",

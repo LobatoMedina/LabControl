@@ -2,16 +2,17 @@
 
 > **Léelo primero.** Cada agente lo lee al empezar su parte y lo actualiza al terminar. Contiene el estado real, lo que debe hacer el siguiente agente y lo que quedó pendiente.
 
-**Última actualización:** 08/12/2026 — Parte 5 (`backend-developer`: préstamos E5.01–E5.03, tests, informe y handoff)
+**Última actualización:** 09/12/2026 — Parte 7 (`frontend-designer`: G7.01–G7.04, frontend base, sistema de diseño, informe y handoff)
 
 ---
 
 ## 1. Siguiente acción
 
-**Siguiente parte:** **Parte 6 — Reportes, notificaciones y auditoría (F6.01 reportes, F6.02 correo SMTP, F6.03 auditoría inmutable)**
-**Agente:** `backend-developer` (definición en `.claude/agents/backend-developer.md`; copia fuente en `herramientas-claude/agents/`)
-**Leer antes:** `docs/CONVENCIONES.md`, `docs/PLAN_POR_PARTES.md` §2, `PLAN_DESARROLLO.md` (F6.01–F6.03), `matriz_actores.md` (Conflicto 7 y permisos de reportes y auditoría), `docs/informes/PARTE_05_PRESTAMOS.md` (§9 Traspaso) y las advertencias W14 (qué auditar) y W16.
-**Antes de empezar:** ejecutar las filas pendientes de §6 (21–24 de la Parte 5) y, si hay permisos, la validación de §8 de las Partes 4 y 5.
+**Siguiente parte:** **Parte 8 (H8.01–H8.03, catálogo, solicitud de préstamo y mis préstamos)**. Antes, validar las Partes 1–7 (§8): ninguna se ha ejecutado.
+**Agente:** `frontend-designer` para la Parte 8. Para validar, `backend-developer` o cualquiera con permisos de `npm` y `docker`.
+**Leer antes:** `docs/diseno/SISTEMA_DISENO.md` (tokens y componentes), `docs/informes/PARTE_07_FRONTEND_BASE.md` (§9 Traspaso), `PLAN_DESARROLLO.md` (H8.01–H8.03) y `matriz_actores.md` (catálogo y solicitudes).
+**Antes de empezar:** ejecutar las filas pendientes de §6 y, si hay permisos, la validación de §8 de las Partes 1–7.
+**Nota de alcance:** las partes 8 a 11 no se han empezado. El protocolo del plan exige una parte cerrada (con informe y handoff) antes de la siguiente, así que se van en orden y no a la vez.
 
 ---
 
@@ -25,8 +26,8 @@
 | 3 | C3.01–C3.03 | 🟡 Implementada; tests (60 nuevos), `tsc` y ESLint sin ejecutar | `informes/PARTE_03_AUTH_USUARIOS.md` |
 | 4 | D4.01–D4.02 | 🟡 Implementada; tests (58 unitarios + 5 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_04_INVENTARIO.md` |
 | 5 | E5.01–E5.03 | 🟡 Implementada; tests (49 unitarios + 8 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_05_PRESTAMOS.md` |
-| 6 | F6.01–F6.03 | ⏳ Pendiente | — |
-| 7 | G7.01–G7.04 | ⏳ Pendiente | — |
+| 6 | F6.01–F6.03 | 🟡 Implementada en `4142db6`; tests (43 unitarios + 6 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_06_REPORTES_AUDITORIA.md` |
+| 7 | G7.01–G7.04 | 🟡 Implementada (frontend base: Vite, Tailwind, Axios, AuthContext, login, registro, perfil y administración de usuarios); `npm install`, Vitest (21 tests) y `vite build` sin ejecutar | `informes/PARTE_07_FRONTEND_BASE.md` |
 | 8 | H8.01–H8.03 | ⏳ Pendiente | — |
 | 9 | I9.01–I9.03 | ⏳ Pendiente | — |
 | 10 | J10.01–J10.02 | ⏳ Pendiente | — |
@@ -104,6 +105,10 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 
 ---
 
+46. (Parte 7) Frontend en `frontend/src/`: `api/axios.ts` (cliente `clienteApi`, JWT en `localStorage` con la clave `unihelp.token`, y 401 con sesión → evento `unihelp:sesion-caducada`), `contexts/AuthContext.tsx` + `hooks/useAuth.ts` (al cargar, `GET /usuarios/me` si hay token), `routes/RutaProtegida.tsx` (sin sesión → `/login`; sin rol → `/no-autorizado`), `utils/roles.ts` (`tieneAlgunRol` espeja `checkRole`, solo para la UI). Rutas: `/login`, `/registro`, `/inicio`, `/perfil`, `/admin/usuarios`. Tokens y componentes en `docs/diseno/SISTEMA_DISENO.md`; `Campo`, `Boton`, `Alerta`, `Modal`, `Paginacion` y `Cargando` en `components/comun/`. El proxy `/api` usa `VITE_PROXY_TARGET` (decisión 10). Tests en `frontend/src/tests/` (Vitest + jsdom; `fabricas.tsx` con `crearPerfil`, `proveedorSesion` y `errorApi`).
+
+---
+
 ## 5. Advertencias abiertas
 
 | # | Origen | Advertencia |
@@ -131,6 +136,11 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 | W21 | Parte 5 | El control de concurrencia de E5.02/E5.03 supone que Prisma 6 traduce `updateMany({ where: { id, estado } })` a un único `UPDATE … WHERE … AND estado = …` (PostgreSQL reevalúa el `WHERE` tras el bloqueo de fila). Lo comprueban los 2 tests de integración de concurrencia; si fallan, pasar a `SELECT … FOR UPDATE` (`$queryRaw`) o `isolationLevel: 'Serializable'`. Además, dos aprobaciones que compartan varios recursos podrían interbloquearse (PostgreSQL aborta una → 500); poco probable. |
 | W22 | Parte 5 | El commit manual `a59f60d` ("PART 4, generation of the part of devolution, and lending section") incluye todo `backend/src` de la Parte 5, `tests/helpers/`, los pendientes de la Parte 4 (filas 19 y 20) y `frontend/package-lock.json`. Como W19, no sigue Conventional Commits ni un commit por tarea. Los tests de la Parte 5, el informe, `CONVENCIONES.md` y este HANDOFF quedaron fuera (filas 21–24). |
 | W23 | Parte 5 | Fuera del plan y sin implementar: cancelar una solicitud por el propio solicitante (estado CANCELADO), editar `configuracion_sistema` (matriz §2.4) y bloquear automáticamente la cuenta por mora (Conflicto 6; hoy la mora solo impide solicitar). Sin el `PATCH /api/prestamos/:id/mora` del Administrador, una mora bloquearía al usuario para siempre. |
+| W24 | Parte 7 | Nada de la Parte 7 se ha ejecutado: ni `npm install`, ni `tsc -b`, ni Vitest (21 tests), ni `vite build`. Solo revisión estática. Ver `informes/PARTE_07_FRONTEND_BASE.md` §5. |
+| W25 | Parte 7 | `@types/node` se añadió a `frontend/package.json`, así que `frontend/package-lock.json` queda desactualizado hasta ejecutar `npm install` en `frontend/`. Commitear el lock resultante. |
+| W26 | Parte 7 | `components/comun/Modal.tsx` cierra con Escape, pero no atrapa el foco dentro del diálogo ni lo devuelve al botón que lo abrió. Pendiente en K11.02 (accesibilidad). |
+| W27 | Parte 7 | Sin tests automatizados para: registro con correo duplicado, actualización del perfil propio y creación de usuario desde la UI (ver informe §5). |
+| W28 | Parte 7 | El frontend trata cualquier 401 con sesión como sesión caducada. Si `GET /api/usuarios/me` responde 401 tras un fallo transitorio, se cierra la sesión. Verificar en la validación end to end (K11.02). |
 
 ---
 
@@ -147,6 +157,15 @@ La skill ya está instalada en `.claude/skills/autocommit/` (W2 resuelta). Las f
 | 22 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.03 "agregar tests de devolución, mora y job de vencimientos" backend/tests/devoluciones.test.ts backend/tests/mora.test.ts` |
 | 23 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.02 "agregar tests de integración de préstamos y concurrencia" backend/tests/integracion/prestamos.test.ts` |
 | 24 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-05 "agregar informe de la parte 5 y actualizar handoff" docs/informes/PARTE_05_PRESTAMOS.md docs/HANDOFF.md docs/CONVENCIONES.md` |
+| 25 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.01 "configurar proyecto React, Tailwind, Axios y rutas protegidas" frontend/vite.config.ts frontend/tsconfig.json frontend/tsconfig.node.json frontend/tailwind.config.js frontend/postcss.config.js frontend/index.html frontend/src/index.tsx frontend/src/App.tsx frontend/src/vite-env.d.ts frontend/src/styles frontend/src/api/axios.ts frontend/src/types frontend/src/utils frontend/src/contexts frontend/src/hooks frontend/src/routes frontend/src/components/comun frontend/src/components/layout frontend/package.json` |
+| 26 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.02 "agregar pantallas de login y registro" frontend/src/api/auth.api.ts frontend/src/components/auth frontend/src/pages/LoginPage.tsx frontend/src/pages/RegisterPage.tsx frontend/src/pages/InicioPage.tsx frontend/src/pages/NoAutorizadoPage.tsx` |
+| 27 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.03 "agregar perfil de usuario" frontend/src/api/usuarios.api.ts frontend/src/components/perfil frontend/src/pages/PerfilPage.tsx` |
+| 28 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh feat G7.04 "agregar administración de usuarios y roles" frontend/src/components/usuarios frontend/src/pages/UsuariosAdminPage.tsx` |
+| 29 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh test G7.01 "agregar tests del frontend base" frontend/src/tests` |
+| 30 | 7 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-07 "agregar sistema de diseño, informe y handoff" docs/diseno/SISTEMA_DISENO.md docs/informes/PARTE_07_FRONTEND_BASE.md docs/HANDOFF.md` |
+| 31 | 7 | *(tras `npm install` en `frontend/`)* `bash .claude/skills/autocommit/scripts/autocommit.sh chore G7.01 "actualizar package-lock del frontend" frontend/package-lock.json` |
+
+> Nota (Parte 7): las filas 25–28 usan rutas de carpeta; si alguna carpeta no existe en ese momento, `git add` falla. Ejecutarlas en orden, después de confirmar con `git status` que aparecen los archivos.
 
 > Nota (Parte 4): las filas 19 y 20 son independientes de la 10. Si la fila 10 se ejecuta antes de que exista `backend/package-lock.json`, `git add` falla por la ruta inexistente.
 
@@ -195,6 +214,13 @@ Un `…` al inicio del comando equivale a `bash .claude/skills/autocommit/script
 Comandos que alguien con permisos debe ejecutar para confirmar el trabajo hecho. Cada parte añade los suyos.
 
 ```bash
+# Parte 7 / G7.01–G7.04 — frontend base (requiere la API de las Partes 1–3; desde la raíz)
+cd frontend && npm install && npm run build && npm test && cd ..   # build = tsc -b + vite build; 21 tests
+docker compose up -d && docker compose exec backend npm run prisma:seed
+cd frontend && npm run dev                                         # http://localhost:5173
+# Probar a mano: login con admin@unihelp.edu / UniHelp2026! → /admin/usuarios visible;
+# con estudiante@unihelp.edu → /admin/usuarios redirige a /no-autorizado; /perfil edita nombre y teléfono.
+
 # Parte 5 / E5.01–E5.03 — préstamos, devolución y mora (requiere Partes 1–4; desde la raíz)
 cd backend && npm install && npx prisma generate && npm run typecheck && npm run lint
 npx vitest run tests/prestamos.test.ts tests/devoluciones.test.ts tests/mora.test.ts  # 49 tests
