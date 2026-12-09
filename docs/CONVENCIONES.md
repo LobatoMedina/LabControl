@@ -28,6 +28,7 @@ Proyecto/
 │   │   ├── middleware/    auth, roles, auditoría, validación, errores
 │   │   ├── dto/           esquemas zod de entrada + tipos inferidos
 │   │   ├── errors/        AppError y subclases (400, 401, 403, 404, 409)
+│   │   ├── jobs/          tareas periódicas con setInterval que arranca server.ts (Parte 5: vencimientos)
 │   │   ├── templates/     plantillas de correo (F6.02)
 │   │   └── utils/
 │   └── tests/             *.test.ts (Vitest + Supertest)

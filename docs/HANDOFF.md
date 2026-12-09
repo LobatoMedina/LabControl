@@ -2,16 +2,16 @@
 
 > **Léelo primero.** Cada agente lo lee al empezar su parte y lo actualiza al terminar. Contiene el estado real, lo que debe hacer el siguiente agente y lo que quedó pendiente.
 
-**Última actualización:** 08/12/2026 — Parte 4 (`backend-developer`, cierre: auditoría, test de integración, informe y handoff)
+**Última actualización:** 08/12/2026 — Parte 5 (`backend-developer`: préstamos E5.01–E5.03, tests, informe y handoff)
 
 ---
 
 ## 1. Siguiente acción
 
-**Siguiente parte:** **Parte 5 — Préstamos (E5.01 solicitud, E5.02 aprobación/rechazo, E5.03 devolución y mora)**
+**Siguiente parte:** **Parte 6 — Reportes, notificaciones y auditoría (F6.01 reportes, F6.02 correo SMTP, F6.03 auditoría inmutable)**
 **Agente:** `backend-developer` (definición en `.claude/agents/backend-developer.md`; copia fuente en `herramientas-claude/agents/`)
-**Leer antes:** `docs/CONVENCIONES.md`, `docs/PLAN_POR_PARTES.md` §2, `PLAN_DESARROLLO.md` (E5.01–E5.03), `matriz_actores.md` (Conflictos 1, 3, 4, 5 y 8), `docs/informes/PARTE_04_INVENTARIO.md` (§9 Traspaso) y, de la Parte 3, W12 (comprobar `estado === 'ACTIVO'` en la BD).
-**Antes de empezar:** ejecutar las filas pendientes de §6 si hay permisos.
+**Leer antes:** `docs/CONVENCIONES.md`, `docs/PLAN_POR_PARTES.md` §2, `PLAN_DESARROLLO.md` (F6.01–F6.03), `matriz_actores.md` (Conflicto 7 y permisos de reportes y auditoría), `docs/informes/PARTE_05_PRESTAMOS.md` (§9 Traspaso) y las advertencias W14 (qué auditar) y W16.
+**Antes de empezar:** ejecutar las filas pendientes de §6 (21–24 de la Parte 5) y, si hay permisos, la validación de §8 de las Partes 4 y 5.
 
 ---
 
@@ -24,7 +24,7 @@
 | 2 | B2.01, B2.02 | 🟡 Implementada; Prisma, migración, seed y tests sin ejecutar | `informes/INFORME_TAREA_B2.01.md`, `informes/PARTE_02_BASE_DATOS.md` |
 | 3 | C3.01–C3.03 | 🟡 Implementada; tests (60 nuevos), `tsc` y ESLint sin ejecutar | `informes/PARTE_03_AUTH_USUARIOS.md` |
 | 4 | D4.01–D4.02 | 🟡 Implementada; tests (58 unitarios + 5 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_04_INVENTARIO.md` |
-| 5 | E5.01–E5.03 | ⏳ Pendiente | — |
+| 5 | E5.01–E5.03 | 🟡 Implementada; tests (49 unitarios + 8 de integración), `tsc` y ESLint sin ejecutar | `informes/PARTE_05_PRESTAMOS.md` |
 | 6 | F6.01–F6.03 | ⏳ Pendiente | — |
 | 7 | G7.01–G7.04 | ⏳ Pendiente | — |
 | 8 | H8.01–H8.03 | ⏳ Pendiente | — |
@@ -48,6 +48,7 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 - (Parte 2) `curl`, `sed`, WebFetch y leer `~/.claude/`. Para reemplazos en archivos usa la herramienta Edit.
 - (Parte 3) `npm test` desde `backend/` y `git -C <ruta> status` también requieren aprobación (solo funciona `git status` sin `-C`).
 - (Parte 4) Igual que en la Parte 3: solo lectura y escritura de archivos y `git status`. `.claude/` ya existe en el repositorio (skills `autocommit` y `frontend-design` y agentes, incluidos en el commit `3d92c79`).
+- (Parte 5) Igual: `npm test` desde `backend/` requiere aprobación (se intentó una vez). Funcionan `git status`, `git log` y `git show --stat`.
 
 **Consecuencia:** hasta que alguien con permisos ejecute la validación, todo el código se verifica **solo por revisión estática**. Inténtalo una vez; si falla, no insistas y documenta los comandos de validación en tu informe.
 
@@ -88,6 +89,18 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 31. (Parte 4) Utilidades para reutilizar: `asegurarLaboratorioActivo` y `ESTADOS_PRESTAMO_ABIERTO` (`laboratorio.service.ts`), `asegurarCategoriaActiva` (`categoria.service.ts`), `SELECT_RECURSO` y `RecursoApi` (`recurso.service.ts`). En `comun.dto.ts`: `idDto` (con coerción, para params y query), `idCuerpoDto` (sin coerción, para el cuerpo JSON), `booleanoQueryDto`, `busquedaDto`, `noVacio` y `MENSAJE_NO_VACIO`.
 32. (Parte 4) Códigos guardados en MAYÚSCULAS (`Laboratorio.codigo`, `Recurso.codigoInterno`). Los nombres de categoría y laboratorio son únicos sin distinguir mayúsculas (lo comprueba el servicio).
 33. (Parte 4) Tests: `prisma-falso.ts` incluye `modeloFalso()` para añadir modelos completos y `fabricas.ts` incluye `filaCategoria`, `filaLaboratorio`, `filaAsignacion` y `filaRecurso`. Las pruebas de reglas de negocio contra la BD real van en `tests/integracion/` y llaman directamente a los servicios (ejemplo: `inventario.test.ts`).
+34. (Parte 5) Préstamos en `/api/prestamos`: `POST /` (solo ESTUDIANTE o DOCENTE, `checkRoleEstricto`), `GET /` y `GET /:id` (Estudiante y Docente los suyos; Encargado los de sus laboratorios según el JWT y los suyos; AUDITOR y ADMINISTRADOR todos; SOPORTE_TECNICO no accede; `?propios=true` = "Mis préstamos"), `PUT /:id/aprobar`, `PUT /:id/rechazar` (`{ motivo }`), `POST /:id/devolucion` (Encargado del laboratorio o ADMINISTRADOR) y `PATCH /:id/mora` (solo ADMINISTRADOR). `devolucion.routes.ts` se monta en `/prestamos` **antes** que `prestamo.routes.ts` y lleva `autenticar` en cada ruta.
+35. (Parte 5) W12 resuelta: `crearPrestamo` lee el usuario en la BD (403 `USUARIO_NO_ACTIVO` si no está ACTIVO) y resuelve el rol solicitante (Conflicto 3) con los roles **de la BD**. `rolSolicitante` es obligatorio solo si el usuario es Estudiante y Docente; el plazo máximo depende de ese rol (`configuracion_sistema`: 3 y 7 días por defecto).
+36. (Parte 5) W15 resuelta para préstamos: `asegurarGestionLaboratorio(usuario, laboratorioId)` (`prestamo.service.ts`) deja pasar al ADMINISTRADOR; al Encargado le exige el laboratorio en el JWT (403 `LABORATORIO_FUERA_DE_ALCANCE`) **y** `laboratorioEncargado.findFirst({ where: { laboratorioId, usuarioId, fechaFin: null, usuario: { estado: 'ACTIVO' } } })` (403 `ENCARGADO_NO_VIGENTE`). La usan aprobar, rechazar y devolver. Reutilizarla para cualquier escritura nueva por laboratorio.
+37. (Parte 5) Solicitar exige: cuenta ACTIVA, sin préstamos VENCIDOS ni ACTIVOS fuera de plazo y sin moras PENDIENTES (400 `USUARIO_CON_PRESTAMOS_VENCIDOS` / `USUARIO_CON_MORA`); recursos existentes, de **un** laboratorio activo y DISPONIBLES (400 `PRESTAMO_RECURSO_NO_DISPONIBLE`); máximo `maxRecursosPorPrestamo`; fecha de devolución futura en ISO 8601 **con zona**; y ninguna solicitud PENDIENTE del mismo recurso por el mismo usuario (409 `SOLICITUD_DUPLICADA`).
+38. (Parte 5) Conflicto 1: nadie aprueba ni rechaza su propia solicitud (403 `REVISION_PROPIA_PROHIBIDA`) ni registra la devolución de su propio préstamo (403 `DEVOLUCION_PROPIA_PROHIBIDA`). Al aprobar se comprueba también que el solicitante sigue ACTIVO y sin morosidad (409) y que la fecha esperada no ha pasado (409 `PRESTAMO_FECHA_VENCIDA`).
+39. (Parte 5) Concurrencia: aprobar, rechazar y devolver van en `prisma.$transaction` con **UPDATE condicionados** (`updateMany` con `estado` en el `where` y comprobación de `count`): préstamo `PENDIENTE → ACTIVO` y recursos `DISPONIBLE → PRESTADO`; si otra transacción se adelantó, se lanza 409 (`PRESTAMO_NO_PENDIENTE`, `RECURSO_YA_NO_DISPONIBLE`, `PRESTAMO_NO_DEVOLVIBLE`) y se revierte todo. El índice parcial `detalles_prestamo_recurso_activo_key` es la última defensa (P2002 → 409).
+40. (Parte 5) Devolución **total**: un elemento por cada detalle ACTIVO (`{ recursoId, condicion, observaciones? }`; 400 `DEVOLUCION_INCOMPLETA` / `RECURSO_NO_PERTENECE_AL_PRESTAMO`). BUENO → DISPONIBLE, DANADO → EN_REPARACION, PERDIDO → PERDIDO. DANADO y PERDIDO exigen `observaciones` y abren una `Incidencia` ABIERTA (DANO / PERDIDA). El préstamo pasa a COMPLETADO con `fechaDevolucionReal` y `recibidoPorId`.
+41. (Parte 5) Mora (Conflicto 5) la calcula el sistema (`calcularMora` en `mora.service.ts`): cada día o fracción de retraso cuenta; se descuentan `diasGracia`; importe = días cobrables × `montoMoraPorDia` (en céntimos). Se crea una `Mora` PENDIENTE (1 por préstamo) solo si hay días cobrables. `GET /api/prestamos/:id` devuelve `moraEstimada` en los préstamos ACTIVOS o VENCIDOS. El ADMINISTRADOR la marca PAGADA o CONDONADA (con motivo) con `PATCH /api/prestamos/:id/mora`. No hay bloqueo automático de la cuenta por mora: la mora ya impide solicitar.
+42. (Parte 5) Vencimientos: `marcarPrestamosVencidos()` (ACTIVO con fecha pasada → VENCIDO) la ejecutan el job `src/jobs/vencimientos.job.ts` (al arrancar y cada 15 min; lo inicia `server.ts`) y los GET de préstamos. Nueva carpeta `src/jobs/` (CONVENCIONES §2). La regla de morosidad de E5.01 no depende del job.
+43. (Parte 5) `configuracion.service.ts › obtenerConfiguracion()` lee la fila 1 de `configuracion_sistema` (valores por defecto si falta) y convierte `montoMoraPorDia` a número. Solo lectura: no hay endpoint para editar la configuración.
+44. (Parte 5) Utilidades para reutilizar: `SELECT_PRESTAMO`, `PrestamoApi`, `buscarPrestamo`, `asegurarGestionLaboratorio`, `estaEnCurso` y `ESTADOS_PRESTAMO_EN_CURSO` (`prestamo.service.ts`); `calcularMora`, `marcarPrestamosVencidos`, `obtenerMorosidad`, `SELECT_MORA` y `MS_POR_DIA` (`mora.service.ts`); `SELECT_INCIDENCIA` y `ESTADO_RECURSO_POR_CONDICION` (`devolucion.service.ts`).
+45. (Parte 5) Tests: el Prisma falso tiene `prestamo`, `detallePrestamo`, `mora`, `incidencia` y `configuracionSistema` completos (`modeloFalso()` incluye `findUniqueOrThrow`). `configuracionSistema.findUnique` sin mock → valores por defecto. Los tests que listan préstamos deben mockear `prestamo.updateMany` (lo usa `marcarPrestamosVencidos`). Fábricas nuevas: `filaPrestamo` (con `recursos: number[]`; detalle `id = prestamoId * 10 + n`), `filaMora` y `FECHA_FUTURA`.
 
 ---
 
@@ -100,20 +113,24 @@ En la sesión del 08/12/2026, que no es interactiva, **solo se permite leer y es
 | ~~W3~~ | Parte 0 | ~~No se ha creado ningún commit~~ → **resuelta**: el usuario creó el commit `3d92c79` (ver §7 y W19). |
 | W4 | Parte 1 | Nada de la Parte 1 se ha ejecutado (`npm install`, tests, `tsc`, ESLint, `docker compose`): solo revisión estática. Ver §8. |
 | W5 | Parte 1 | El contenedor `backend` aplica la migración de B2.01 al arrancar: si W1 falla, el backend se reinicia en bucle (`docker compose logs backend`). |
-| W6 | Parte 1 | Falta `backend/package-lock.json` (en `backend/` no se ha ejecutado `npm install`). `frontend/package-lock.json` ya existe, pero **sin seguimiento en git**. Tras el `npm install` del backend, commitear los dos (fila 10 de §6). |
+| W6 | Parte 1 | Falta `backend/package-lock.json` (en `backend/` no se ha ejecutado `npm install`). `frontend/package-lock.json` ya existe y **se commiteó en `a59f60d`** (Parte 5). Tras el `npm install` del backend, commitear `backend/package-lock.json` (fila 10 de §6). |
 | W7 | Parte 1 | El servicio `frontend` arranca Vite sin `index.html` ni `vite.config.ts` (404 en :5173) y la etapa `produccion` del frontend no compila hasta la Parte 7. |
 | ~~W8~~ | Parte 1 | ~~`npm run prisma:seed` falla hasta B2.02~~ → **resuelta en la Parte 2** (`backend/prisma/seed.ts` existe). |
 | ~~W9~~ | Parte 2 | ~~La skill `frontend-design` no está instalada~~ → **resuelta**: está en `.claude/skills/frontend-design/SKILL.md` (commit `3d92c79`). |
 | W10 | Parte 2 | Nada de la Parte 2 se ha ejecutado: `prisma generate`, `migrate deploy`, seed, tests unitarios (18) e integración (10). `tests/prisma-modelos.test.ts` y `typecheck` requieren `npx prisma generate`. |
 | W11 | Parte 3 | Nada de la Parte 3 se ha ejecutado (60 tests nuevos, `typecheck`, `lint`). Además, `app.ts` ahora carga los servicios y por tanto `prisma/prisma.ts`: `tests/salud.test.ts` (que no mockea Prisma) necesita el cliente generado (`npx prisma generate`, que normalmente ejecuta el postinstall de `@prisma/client`). |
-| W12 | Parte 3 | JWT sin estado: un usuario bloqueado o con los roles cambiados conserva su token hasta que expira (8 h). **E5.01 debe comprobar en la BD que `usuario.estado === 'ACTIVO'`** antes de crear un préstamo. |
+| ~~W12~~ | Parte 3 | ~~E5.01 debe comprobar en la BD que `usuario.estado === 'ACTIVO'`~~ → **resuelta en la Parte 5** (decisión 35): `crearPrestamo` comprueba el estado y los roles en la BD. Sigue siendo cierto que el JWT es sin estado para el resto de endpoints. |
 | ~~W13~~ | Parte 3 | ~~La fila 7 de §6 arrastraría los archivos de la Parte 3 al commit de A1.01~~ → **ya no aplica**: las filas 1–9 y 11–18 quedaron cubiertas por el commit único `3d92c79` (ver W19). |
-| W14 | Parte 3 | Login, cambio de roles y cambio de estado **no** se registran aún en `auditoria`: F6.03 debe engancharse a esos endpoints. Tampoco hay límite de intentos de login (proponerlo en K11). F6.03 debe auditar también las escrituras del inventario (Parte 4): alta, edición y baja de recursos, y asignación y sustitución de encargados. |
-| W15 | Parte 4 | JWT sin estado y alcance del Encargado: un Encargado desasignado o sustituido conserva `laboratorios[]` en su token hasta que caduca (8 h) y puede seguir gestionando recursos de ese laboratorio. **E5.02/E5.03** (aprobar y devolver) deberían comprobar en la BD que la asignación sigue vigente (`laboratorioEncargado.findFirst({ where: { laboratorioId, usuarioId, fechaFin: null } })`) cuando el usuario no es ADMINISTRADOR. Conviene aplicar lo mismo a las escrituras de recursos. |
-| W16 | Parte 4 | Conflicto 9 sin implementar: no hay endpoint para que Soporte Técnico cambie un recurso entre `EN_REPARACION` y `DISPONIBLE`, ni para gestionar incidencias. El plan no tiene una tarea para esto; hay que decidir en qué parte se hace (después de E5.03, que abre incidencias por daño). |
+| W14 | Parte 3 | Login, cambio de roles y cambio de estado **no** se registran aún en `auditoria`: F6.03 debe engancharse a esos endpoints. Tampoco hay límite de intentos de login (proponerlo en K11). F6.03 debe auditar también las escrituras del inventario (Parte 4): alta, edición y baja de recursos, y asignación y sustitución de encargados. **(Parte 5)** Y las de préstamos: crear (`POST /api/prestamos`), aprobar, rechazar, registrar la devolución (cambios de estado de recursos, incidencias y mora) y resolver moras; mejor con `tx.auditoria.create` dentro de la misma transacción. |
+| ~~W15~~ | Parte 4 | ~~E5.02/E5.03 deberían comprobar en la BD que la asignación del Encargado sigue vigente~~ → **resuelta en la Parte 5 para préstamos** (decisión 36: `asegurarGestionLaboratorio` en aprobar, rechazar y devolver; también exige la cuenta ACTIVA). **Queda pendiente** aplicarla a las escrituras de recursos (`recurso.service.ts`, Parte 4): un Encargado desasignado sigue pudiendo crear, editar o dar de baja recursos hasta que caduca su token. |
+| W16 | Parte 4 | Conflicto 9 sin implementar: no hay endpoint para que Soporte Técnico cambie un recurso entre `EN_REPARACION` y `DISPONIBLE`, ni para gestionar incidencias. El plan no tiene una tarea para esto; hay que decidir en qué parte se hace. **(Parte 5)** E5.03 ya abre incidencias ABIERTAS (DANO / PERDIDA) y deja los recursos en EN_REPARACION o PERDIDO, pero nadie puede cerrarlas ni devolver el recurso a DISPONIBLE. |
 | W17 | Parte 4 | Nada de la Parte 4 se ha ejecutado: 58 tests unitarios (`categorias`, `laboratorios`, `recursos`), 5 de integración (`tests/integracion/inventario.test.ts`), `typecheck` y `lint`. Solo hubo revisión estática. Ver §8. |
-| W18 | Parte 4 | `PATCH /api/usuarios/:id/estado` (Parte 3) no comprueba si el usuario es el último encargado de un laboratorio. Si se bloquea o desactiva, el laboratorio se queda con una asignación "vigente" inoperante. Solución actual: el Administrador lo sustituye con `PUT /api/laboratorios/:laboratorioId/encargados/:usuarioId`. Valorar avisar o bloquear en la Parte 3 o en K11. |
+| W18 | Parte 4 | `PATCH /api/usuarios/:id/estado` (Parte 3) no comprueba si el usuario es el último encargado de un laboratorio. Si se bloquea o desactiva, el laboratorio se queda con una asignación "vigente" inoperante. Solución actual: el Administrador lo sustituye con `PUT /api/laboratorios/:laboratorioId/encargados/:usuarioId`. Valorar avisar o bloquear en la Parte 3 o en K11. **(Parte 5)** Mitigada en préstamos: un Encargado no ACTIVO no aprueba, rechaza ni recibe devoluciones (decisión 36); el Administrador puede hacerlo en cualquier laboratorio. |
 | W19 | Parte 4 | El commit `3d92c79` ("development of the part of the PARTE01 and PARTE003 of the plament") agrupa **todo** el trabajo de las Partes 0–3, la instalación de `.claude/` y el código y los tests unitarios de la Parte 4. **No sigue** el formato Conventional Commits de CONVENCIONES §6 (`<tipo>(<ID>): <descripción>`) ni la regla de un commit por cambio funcional, así que el historial no permite ver el avance tarea por tarea. No se reescribe el historial (reescribirlo es decisión del usuario). A partir de ahora, usar siempre la skill `autocommit`. |
+| W20 | Parte 5 | Nada de la Parte 5 se ha ejecutado: 49 tests unitarios (`prestamos`, `devoluciones`, `mora`), 8 de integración (`tests/integracion/prestamos.test.ts`, 2 de concurrencia), `typecheck` y `lint`. Solo hubo revisión estática. Ver §8. Algunas líneas de los tests superan los 100 caracteres (`npm run format` las ajusta). |
+| W21 | Parte 5 | El control de concurrencia de E5.02/E5.03 supone que Prisma 6 traduce `updateMany({ where: { id, estado } })` a un único `UPDATE … WHERE … AND estado = …` (PostgreSQL reevalúa el `WHERE` tras el bloqueo de fila). Lo comprueban los 2 tests de integración de concurrencia; si fallan, pasar a `SELECT … FOR UPDATE` (`$queryRaw`) o `isolationLevel: 'Serializable'`. Además, dos aprobaciones que compartan varios recursos podrían interbloquearse (PostgreSQL aborta una → 500); poco probable. |
+| W22 | Parte 5 | El commit manual `a59f60d` ("PART 4, generation of the part of devolution, and lending section") incluye todo `backend/src` de la Parte 5, `tests/helpers/`, los pendientes de la Parte 4 (filas 19 y 20) y `frontend/package-lock.json`. Como W19, no sigue Conventional Commits ni un commit por tarea. Los tests de la Parte 5, el informe, `CONVENCIONES.md` y este HANDOFF quedaron fuera (filas 21–24). |
+| W23 | Parte 5 | Fuera del plan y sin implementar: cancelar una solicitud por el propio solicitante (estado CANCELADO), editar `configuracion_sistema` (matriz §2.4) y bloquear automáticamente la cuenta por mora (Conflicto 6; hoy la mora solo impide solicitar). Sin el `PATCH /api/prestamos/:id/mora` del Administrador, una mora bloquearía al usuario para siempre. |
 
 ---
 
@@ -123,11 +140,17 @@ La skill ya está instalada en `.claude/skills/autocommit/` (W2 resuelta). Las f
 
 | # | Parte | Comando |
 |---|---|---|
-| 10 | 1 | *(solo después de `npm install` en `backend/`; `frontend/package-lock.json` ya existe sin seguimiento)* `bash .claude/skills/autocommit/scripts/autocommit.sh build A1.01 "agregar package-lock de backend y frontend" backend/package-lock.json frontend/package-lock.json` |
-| 19 | 4 | `bash .claude/skills/autocommit/scripts/autocommit.sh test D4.02 "agregar tests de integración del inventario" backend/tests/integracion/inventario.test.ts` |
-| 20 | 4 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-04 "agregar informe de la parte 4 y actualizar handoff" docs/informes/PARTE_04_INVENTARIO.md docs/HANDOFF.md` |
+| 10 | 1 | *(solo después de `npm install` en `backend/`; **`frontend/package-lock.json` ya está en `a59f60d`**, así que solo falta el del backend)* `bash .claude/skills/autocommit/scripts/autocommit.sh build A1.01 "agregar package-lock del backend" backend/package-lock.json` |
+| 19 | 4 | ✔ **Cubierta por `a59f60d`** (commit manual del usuario; ya no hay nada que añadir). Comando previsto: `bash .claude/skills/autocommit/scripts/autocommit.sh test D4.02 "agregar tests de integración del inventario" backend/tests/integracion/inventario.test.ts` |
+| 20 | 4 | ✔ **Cubierta por `a59f60d`** (el HANDOFF de la Parte 4 y su informe ya están commiteados). Comando previsto: `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-04 "agregar informe de la parte 4 y actualizar handoff" docs/informes/PARTE_04_INVENTARIO.md docs/HANDOFF.md` |
+| 21 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.01 "agregar tests de solicitud, consulta, aprobación y rechazo" backend/tests/prestamos.test.ts` |
+| 22 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.03 "agregar tests de devolución, mora y job de vencimientos" backend/tests/devoluciones.test.ts backend/tests/mora.test.ts` |
+| 23 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh test E5.02 "agregar tests de integración de préstamos y concurrencia" backend/tests/integracion/prestamos.test.ts` |
+| 24 | 5 | `bash .claude/skills/autocommit/scripts/autocommit.sh docs parte-05 "agregar informe de la parte 5 y actualizar handoff" docs/informes/PARTE_05_PRESTAMOS.md docs/HANDOFF.md docs/CONVENCIONES.md` |
 
-> Nota (Parte 4): las filas 19 y 20 son independientes de la 10. Se pueden ejecutar ya; la 10 espera al `npm install` del backend. Si la fila 10 se ejecuta antes de que exista `backend/package-lock.json`, `git add` falla por la ruta inexistente; en ese caso, commitear de momento solo `frontend/package-lock.json`.
+> Nota (Parte 4): las filas 19 y 20 son independientes de la 10. Si la fila 10 se ejecuta antes de que exista `backend/package-lock.json`, `git add` falla por la ruta inexistente.
+
+> Nota (Parte 5): el código de la Parte 5 (`backend/src/**` de E5.01–E5.03, `server.ts`, `routes/index.ts` y `tests/helpers/`) **ya está en `a59f60d`** (W22), así que no se puede separar en un commit por tarea sin reescribir el historial. Las filas 21–24 commitean lo que falta: los tests de cada tarea y la documentación. Son independientes de la 10 y se pueden ejecutar ya, en orden.
 
 > Los agentes siguientes deben **añadir filas** a esta tabla, nunca borrar las anteriores. Cuando se ejecuten, mover las filas a la §7 con su hash.
 
@@ -138,6 +161,7 @@ La skill ya está instalada en `.claude/skills/autocommit/` (W2 resuelta). Las f
 | Hash | Mensaje |
 |---|---|
 | `3d92c79` | `development of the part of the PARTE01 and PARTE003 of the plament` (commit manual del usuario en `dev`; no sigue Conventional Commits, ver W19). Contiene las Partes 0–3, `.claude/` (skills `autocommit` y `frontend-design` y agentes) y el código y los tests unitarios de la Parte 4. |
+| `a59f60d` | `PART 4, generation of the part of devolution, and lending section` (commit manual del usuario en `dev`; no sigue Conventional Commits, ver W22). Contiene las filas 19 y 20 de la Parte 4 (`tests/integracion/inventario.test.ts`, `PARTE_04_INVENTARIO.md`, HANDOFF de la Parte 4), `frontend/package-lock.json` (parte de la fila 10) y todo el código de la Parte 5: `backend/src/{controllers,dto,routes,services}/{prestamo,devolucion}.*`, `services/{mora,configuracion}.service.ts`, `jobs/vencimientos.job.ts`, `routes/index.ts`, `server.ts` y `tests/helpers/{fabricas,prisma-falso}.ts`. |
 
 Filas de la antigua §6 que quedaron cubiertas por `3d92c79` (se conservan como registro de lo que incluía cada unidad de trabajo):
 
@@ -171,6 +195,25 @@ Un `…` al inicio del comando equivale a `bash .claude/skills/autocommit/script
 Comandos que alguien con permisos debe ejecutar para confirmar el trabajo hecho. Cada parte añade los suyos.
 
 ```bash
+# Parte 5 / E5.01–E5.03 — préstamos, devolución y mora (requiere Partes 1–4; desde la raíz)
+cd backend && npm install && npx prisma generate && npm run typecheck && npm run lint
+npx vitest run tests/prestamos.test.ts tests/devoluciones.test.ts tests/mora.test.ts  # 49 tests
+npm test && cd ..                                          # regresión de todos los unitarios
+docker compose up -d db && cd backend && npx prisma migrate deploy
+npx vitest run --config vitest.integracion.config.ts tests/integracion/prestamos.test.ts  # 8 tests (2 de concurrencia, W21)
+npm run test:integracion && cd ..                          # todas las de integración
+docker compose up -d && docker compose exec backend npm run prisma:seed
+# tokens de estudiante@unihelp.edu → $TOKEN_EST y encargado.computacion@unihelp.edu → $TOKEN_ENC
+FECHA=$(date -u -d '+2 days' +%Y-%m-%dT%H:%M:%SZ)
+curl -s -X POST http://localhost:3000/api/prestamos -H "Authorization: Bearer $TOKEN_EST" \
+  -H 'Content-Type: application/json' -d "{\"recursos\":[1,2],\"fechaDevolucionEsperada\":\"$FECHA\"}"  # 201 PENDIENTE
+curl -s -X PUT http://localhost:3000/api/prestamos/1/aprobar -H "Authorization: Bearer $TOKEN_ENC"    # ACTIVO; recursos PRESTADO
+curl -s -X POST http://localhost:3000/api/prestamos/1/devolucion -H "Authorization: Bearer $TOKEN_ENC" \
+  -H 'Content-Type: application/json' \
+  -d '{"detalles":[{"recursoId":1,"condicion":"BUENO"},{"recursoId":2,"condicion":"DANADO","observaciones":"Tecla rota"}]}'  # COMPLETADO + incidencia
+curl -s "http://localhost:3000/api/prestamos?propios=true" -H "Authorization: Bearer $TOKEN_EST"     # { data, meta }
+docker compose logs backend | grep -i vencid               # el job arranca sin errores
+
 # Parte 4 / D4.01–D4.02 — inventario (requiere Partes 1–3; desde la raíz)
 cd backend && npm install && npx prisma generate && npm run typecheck && npm run lint
 npx vitest run tests/categorias.test.ts tests/laboratorios.test.ts tests/recursos.test.ts  # 58 tests
