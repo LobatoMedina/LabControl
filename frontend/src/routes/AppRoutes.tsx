@@ -9,6 +9,8 @@ import { UsuariosAdminPage } from '../pages/UsuariosAdminPage';
 import { CatalogoPage } from '../pages/CatalogoPage';
 import { SolicitarPrestamoPage } from '../pages/SolicitarPrestamoPage';
 import { MisPrestamosPage } from '../pages/MisPrestamosPage';
+import { SolicitudesPendientesPage } from '../pages/SolicitudesPendientesPage';
+import { DevolucionesPage } from '../pages/DevolucionesPage';
 import { NoAutorizadoPage } from '../pages/NoAutorizadoPage';
 import { ROLES_SOLICITANTES } from '../utils/roles';
 import { RutaProtegida } from './RutaProtegida';
@@ -50,6 +52,23 @@ export function AppRoutes() {
           element={
             <RutaProtegida roles={ROLES_SOLICITANTES} estricto>
               <MisPrestamosPage />
+            </RutaProtegida>
+          }
+        />
+        {/* El ADMINISTRADOR también gestiona préstamos (checkRole no estricto), así que pasa. */}
+        <Route
+          path="/encargado/solicitudes"
+          element={
+            <RutaProtegida roles={['ENCARGADO_LAB']}>
+              <SolicitudesPendientesPage />
+            </RutaProtegida>
+          }
+        />
+        <Route
+          path="/encargado/devoluciones"
+          element={
+            <RutaProtegida roles={['ENCARGADO_LAB']}>
+              <DevolucionesPage />
             </RutaProtegida>
           }
         />

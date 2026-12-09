@@ -25,6 +25,12 @@ export function Layout() {
       enlaces.push({ to: '/prestamos/solicitar', texto: `Mi solicitud (${recursos.length})` });
     }
   }
+  if (tieneAlgunRol(usuario, ['ENCARGADO_LAB'])) {
+    enlaces.push(
+      { to: '/encargado/solicitudes', texto: 'Solicitudes' },
+      { to: '/encargado/devoluciones', texto: 'Devoluciones' },
+    );
+  }
   enlaces.push({ to: '/perfil', texto: 'Mi perfil' });
   if (tieneAlgunRol(usuario, ['ADMINISTRADOR'])) {
     enlaces.push({ to: '/admin/usuarios', texto: 'Usuarios' });

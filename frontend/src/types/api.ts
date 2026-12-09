@@ -176,3 +176,74 @@ export interface Prestamo {
   detalles: DetallePrestamo[];
   mora: MoraPrestamo | null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Gestión del Encargado (Parte 5: backend/src/services/{mora,devolucion}.service.ts)
+// ---------------------------------------------------------------------------------------------
+
+/** Retraso calculado por el sistema (Conflicto 5). A diferencia de `MoraPrestamo`, son números. */
+export interface CalculoMora {
+  diasRetraso: number;
+  /** Días que se cobran, una vez descontados los días de gracia. */
+  diasCobrables: number;
+  montoPorDia: number;
+  montoTotal: number;
+}
+
+/** `GET /api/prestamos/:id`: añade la mora estimada si el préstamo está ACTIVO o VENCIDO. */
+export type PrestamoDetalle = Prestamo & { moraEstimada: CalculoMora | null };
+
+export type TipoIncidencia = 'DANO' | 'PERDIDA';
+
+/** Incidencia abierta al devolver un recurso dañado o perdido (SELECT_INCIDENCIA). */
+export interface Incidencia {
+  id: number;
+  recursoId: number;
+  detallePrestamoId: number | null;
+  tipo: TipoIncidencia;
+  estado: string;
+  descripcion: string;
+  reportadoPorId: number;
+  fechaReporte: string;
+}
+
+/** Respuesta de `POST /api/prestamos/:id/devolucion`. */
+export interface ResultadoDevolucion {
+  prestamo: Prestamo;
+  retraso: CalculoMora;
+  /** Mora generada, o `null` si se devolvió a tiempo o dentro de los días de gracia. */
+  mora: MoraPrestamo | null;
+  incidencias: Incidencia[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reportes (Parte 6: backend/src/services/reporte.service.ts)
+// ---------------------------------------------------------------------------------------------
+
+/** Metadatos comunes de los reportes. Los reportes no se paginan: devuelven todas las filas. */
+export interface MetaReporte {
+  total: number;
+  /** `true` si había más de 5000 filas y solo se devuelven las primeras: hay que acotar los filtros. */
+  truncado: boolean;
+  generadoEn: string;
+  /** Laboratorios incluidos; `null` = todos (Administrador o Auditor sin filtro). */
+  laboratorios: number[] | null;
+}
+
+export interface ReporteInventario {
+  data: Recurso[];
+  meta: MetaReporte & { porEstado: Record<EstadoRecurso, number> };
+}
+
+export interface ReportePrestamos {
+  data: Prestamo[];
+  meta: MetaReporte & { porEstado: Record<EstadoPrestamo, number> };
+}
+
+/** Préstamo vencido con el retraso y la mora que tendría si se devolviera en el momento del reporte. */
+export type PrestamoVencido = Prestamo & { diasRetraso: number; moraEstimada: CalculoMora };
+
+export interface ReporteVencidos {
+  data: PrestamoVencido[];
+  meta: MetaReporte & { montoMoraEstimadaTotal: number };
+}

@@ -49,6 +49,29 @@ export function InicioPage() {
         </Link>
       )}
 
+      {tieneAlgunRol(usuario, ['ENCARGADO_LAB']) && (
+        <>
+          <Link
+            to="/encargado/solicitudes"
+            className="tarjeta block transition hover:border-primario"
+          >
+            <h2 className="text-xl">Solicitudes pendientes</h2>
+            <p className="mt-2 text-sm text-silenciado">
+              Aprueba o rechaza las solicitudes de préstamo de tus laboratorios.
+            </p>
+          </Link>
+          <Link
+            to="/encargado/devoluciones"
+            className="tarjeta block transition hover:border-primario"
+          >
+            <h2 className="text-xl">Devoluciones</h2>
+            <p className="mt-2 text-sm text-silenciado">
+              Registra el estado de los recursos que te devuelven.
+            </p>
+          </Link>
+        </>
+      )}
+
       <Link to="/perfil" className="tarjeta block transition hover:border-primario">
         <h2 className="text-xl">Mi perfil</h2>
         <p className="mt-2 text-sm text-silenciado">Consulta y actualiza tus datos personales.</p>

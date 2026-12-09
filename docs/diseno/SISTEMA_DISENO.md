@@ -54,6 +54,15 @@ Un solo lugar define las etiquetas en español y el tono de cada estado; las par
 - **Barra de solicitud en curso**: `<aside aria-label>` con `.tarjeta border-primario` y el enlace principal a la derecha.
 - **Pasos de un formulario** (solicitud): edición → resumen → confirmación, con "Volver a editar" que conserva lo escrito.
 
+## 3.3. Patrones de gestión del Encargado (Parte 9)
+
+- **Fila de solicitud** (`SolicitudRow`): `<article>` con `aria-labelledby`, datos clave en `<dl>` (solicitante, fechas, recursos), detalle bajo un botón con `aria-expanded` y, separadas por `border-t border-borde`, las acciones (`AccionesPrestamo`). Las acciones llevan `aria-label` con el número de solicitud, porque la bandeja repite los mismos botones.
+- **Acciones que cambian el estado**: el botón queda deshabilitado mientras se envía; un error del servidor se muestra tal cual en una `Alerta` `error` junto a los botones y la fila se conserva. Si la acción está prohibida para el usuario (p. ej. revisar su propia solicitud), se deshabilita **y** se explica por qué con un texto.
+- **Confirmación con motivo** (`ModalRechazo`): `Modal` con un `<textarea>` etiquetado; el motivo vacío no se envía y se anuncia con `aria-invalid` y un mensaje bajo el campo. El diálogo permanece abierto si el servidor responde con error.
+- **Aviso de resultado**: tras aprobar o rechazar, una `Alerta` `exito` (`role="status"`) arriba de la lista dice qué pasó; la solicitud sale de la bandeja.
+- **Estado físico de un recurso** (`EstadoRecursoSelector`): `<fieldset>` con `<legend>` "Estado de {recurso}" y tres radios con texto (En buen estado / Dañado / Perdido). Al elegir Dañado o Perdido aparece una descripción obligatoria y una nota sobre lo que pasará con el recurso.
+- **Mora estimada** (`FormularioDevolucion`): una `Alerta` `aviso` con los días de retraso, los días cobrables y el importe en `<strong>`; sin retraso, una `Alerta` `exito`. La mora definitiva la calcula el sistema al registrar (`ResumenDevolucion` muestra la real).
+
 ## 4. Reglas
 
 - **Foco visible** en todos los controles (`:focus-visible`, anillo primario).
