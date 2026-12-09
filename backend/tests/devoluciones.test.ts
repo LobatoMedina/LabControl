@@ -14,7 +14,12 @@ vi.mock('../prisma/prisma', async () => {
 import { prisma } from '../prisma/prisma';
 import { app } from '../src/app';
 import { bearer, filaMora, filaPrestamo, USUARIOS } from './helpers/fabricas';
-import { reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
+import {
+  accionesAuditadas,
+  entradasAuditoria,
+  reiniciarPrismaFalso,
+  type PrismaFalso,
+} from './helpers/prisma-falso';
 
 const db = prisma as unknown as PrismaFalso;
 const DIA = 24 * 60 * 60 * 1000;
@@ -160,6 +165,19 @@ describe('POST /api/prestamos/:id/devolucion (E5.03)', () => {
       montoTotal: '4.50',
       estado: 'PENDIENTE',
     });
+    // F6.03: devolución, recursos y mora generada, en la misma transacción.
+    expect(accionesAuditadas(db)).toEqual([
+      'PRESTAMO_DEVUELTO',
+      'RECURSO_ESTADO_CAMBIADO',
+      'RECURSO_ESTADO_CAMBIADO',
+      'MORA_GENERADA',
+    ]);
+    expect(entradasAuditoria(db)[3]).toMatchObject({
+      usuarioId: 3,
+      entidad: 'MORA',
+      entidadId: '1',
+      detalles: { prestamoId: 9, usuarioMorosoId: 1, diasRetraso: 3, montoTotal: 4.5 },
+    });
   });
 
   it('descuenta los días de gracia y no genera mora si el retraso está dentro de la gracia', async () => {
@@ -234,6 +252,26 @@ describe('POST /api/prestamos/:id/devolucion (E5.03)', () => {
     expect(db.prestamo.updateMany.mock.calls[0]![0].data.observaciones).toBe(
       'Se informa al Administrador',
     );
+    // F6.03: cambios de estado de los recursos e incidencias abiertas quedan en la bitácora.
+    expect(accionesAuditadas(db)).toEqual([
+      'PRESTAMO_DEVUELTO',
+      'RECURSO_ESTADO_CAMBIADO',
+      'INCIDENCIA_ABIERTA',
+      'RECURSO_ESTADO_CAMBIADO',
+      'INCIDENCIA_ABIERTA',
+    ]);
+    const entradas = entradasAuditoria(db);
+    expect(entradas[1]).toMatchObject({
+      entidad: 'RECURSO',
+      entidadId: '1',
+      detalles: { nuevo: 'EN_REPARACION', condicion: 'DANADO', prestamoId: 9 },
+    });
+    expect(entradas[2]).toMatchObject({
+      entidad: 'INCIDENCIA',
+      entidadId: '101',
+      detalles: { recursoId: 1, tipo: 'DANO' },
+    });
+    expect(db.auditoria.createMany).toHaveBeenCalledTimes(1); // un solo INSERT
   });
 
   it('no se puede devolver un préstamo ya completado (409)', async () => {
@@ -384,6 +422,16 @@ describe('PATCH /api/prestamos/:id/mora', () => {
       where: { id: 4, estado: 'PENDIENTE' },
       data: { estado: 'PAGADA', fechaResolucion: expect.any(Date), observaciones: undefined },
     });
+    // F6.03: la resolución queda a nombre del Administrador (id 5).
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 5,
+        accion: 'MORA_RESUELTA',
+        entidad: 'MORA',
+        entidadId: '4',
+        detalles: { prestamoId: 9, anterior: 'PENDIENTE', nuevo: 'PAGADA', observaciones: null },
+      }),
+    ]);
   });
 
   it('condonar exige motivo (400); una mora resuelta no cambia (409); 404 sin mora; solo Admin (403)', async () => {

@@ -22,7 +22,8 @@ export async function registrarDevolucion(req: Request, res: Response): Promise<
 
 /** PATCH /api/prestamos/:id/mora — `{ estado: PAGADA | CONDONADA, observaciones? }` */
 export async function resolverMora(req: Request, res: Response): Promise<void> {
+  const administrador = obtenerUsuarioAutenticado(req);
   const { id } = idParamDto.parse(req.params);
   const datos = resolverMoraDto.parse(req.body ?? {});
-  res.json({ data: await moraService.resolverMora(id, datos) });
+  res.json({ data: await moraService.resolverMora(id, datos, administrador.id) });
 }

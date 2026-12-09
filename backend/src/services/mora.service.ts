@@ -20,9 +20,12 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../../prisma/prisma';
 import type { ResolverMoraDto } from '../dto/devolucion.dto';
 import { ErrorConflicto, ErrorNoEncontrado } from '../errors/app.error';
+import { MS_POR_DIA } from '../utils/fechas.util';
+import { registrarAuditoria } from './auditoria.service';
 import type { ConfiguracionPrestamos } from './configuracion.service';
 
-export const MS_POR_DIA = 24 * 60 * 60 * 1000;
+/** Se reexporta desde utils/fechas.util.ts (Parte 6) para no romper los imports de la Parte 5. */
+export { MS_POR_DIA };
 
 /** Columnas que devuelve la API de una mora. */
 export const SELECT_MORA = {
@@ -72,13 +75,28 @@ export function calcularMora(
 /**
  * Pasa a VENCIDO todos los préstamos ACTIVOS cuya fecha de devolución esperada ya pasó.
  * Idempotente. Devuelve cuántos préstamos cambió.
+ *
+ * F6.03: si cambió alguno, deja UN registro `PRESTAMOS_VENCIDOS_MARCADOS` (usuario nulo: lo hace el
+ * sistema) en la misma transacción. Si no cambió ninguno no se escribe nada, para no llenar la
+ * bitácora con una fila cada 15 minutos (job) o en cada consulta de préstamos.
  */
 export async function marcarPrestamosVencidos(ahora: Date = new Date()): Promise<number> {
-  const { count } = await prisma.prestamo.updateMany({
-    where: { estado: 'ACTIVO', fechaDevolucionEsperada: { lt: ahora } },
-    data: { estado: 'VENCIDO' },
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.prestamo.updateMany({
+      where: { estado: 'ACTIVO', fechaDevolucionEsperada: { lt: ahora } },
+      data: { estado: 'VENCIDO' },
+    });
+    if (count > 0) {
+      await registrarAuditoria(tx, {
+        usuarioId: null,
+        accion: 'PRESTAMOS_VENCIDOS_MARCADOS',
+        entidad: 'PRESTAMO',
+        entidadId: null,
+        detalles: { cantidad: count, fechaCorte: ahora.toISOString() },
+      });
+    }
+    return count;
   });
-  return count;
 }
 
 /** Préstamos vencidos sin devolver y moras PENDIENTES de un usuario (matriz §2.1 y §2.2). */
@@ -102,7 +120,11 @@ export async function obtenerMorosidad(
  * PATCH /api/prestamos/:id/mora — `{ estado: PAGADA | CONDONADA, observaciones? }` (solo
  * ADMINISTRADOR). Sin esto, una mora PENDIENTE bloquearía para siempre nuevas solicitudes (E5.01).
  */
-export async function resolverMora(prestamoId: number, datos: ResolverMoraDto): Promise<MoraApi> {
+export async function resolverMora(
+  prestamoId: number,
+  datos: ResolverMoraDto,
+  actorId: number,
+): Promise<MoraApi> {
   const mora = await prisma.mora.findUnique({
     where: { prestamoId },
     select: { id: true, estado: true },
@@ -116,17 +138,31 @@ export async function resolverMora(prestamoId: number, datos: ResolverMoraDto): 
     });
   }
 
-  // Condición en el UPDATE: si dos personas la resuelven a la vez, solo una lo consigue.
-  const { count } = await prisma.mora.updateMany({
-    where: { id: mora.id, estado: 'PENDIENTE' },
-    data: {
-      estado: datos.estado,
-      fechaResolucion: new Date(),
-      observaciones: datos.observaciones,
-    },
+  return prisma.$transaction(async (tx) => {
+    // Condición en el UPDATE: si dos personas la resuelven a la vez, solo una lo consigue.
+    const { count } = await tx.mora.updateMany({
+      where: { id: mora.id, estado: 'PENDIENTE' },
+      data: {
+        estado: datos.estado,
+        fechaResolucion: new Date(),
+        observaciones: datos.observaciones,
+      },
+    });
+    if (count === 0) {
+      throw new ErrorConflicto('MORA_YA_RESUELTA', 'La mora ya está resuelta.');
+    }
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'MORA_RESUELTA',
+      entidad: 'MORA',
+      entidadId: mora.id,
+      detalles: {
+        prestamoId,
+        anterior: 'PENDIENTE',
+        nuevo: datos.estado,
+        observaciones: datos.observaciones ?? null,
+      },
+    });
+    return tx.mora.findUniqueOrThrow({ where: { id: mora.id }, select: SELECT_MORA });
   });
-  if (count === 0) {
-    throw new ErrorConflicto('MORA_YA_RESUELTA', 'La mora ya está resuelta.');
-  }
-  return prisma.mora.findUniqueOrThrow({ where: { id: mora.id }, select: SELECT_MORA });
 }

@@ -47,22 +47,25 @@ export async function obtenerUsuario(req: Request, res: Response): Promise<void>
 
 /** POST /api/usuarios → 201 */
 export async function crearUsuario(req: Request, res: Response): Promise<void> {
+  const administrador = obtenerUsuarioAutenticado(req);
   const datos = crearUsuarioDto.parse(req.body ?? {});
-  res.status(201).json({ data: await usuarioService.crearUsuario(datos) });
+  res.status(201).json({ data: await usuarioService.crearUsuario(datos, administrador.id) });
 }
 
 /** PUT /api/usuarios/:id */
 export async function actualizarUsuario(req: Request, res: Response): Promise<void> {
+  const administrador = obtenerUsuarioAutenticado(req);
   const { id } = idParamDto.parse(req.params);
   const datos = actualizarUsuarioDto.parse(req.body ?? {});
-  res.json({ data: await usuarioService.actualizarUsuario(id, datos) });
+  res.json({ data: await usuarioService.actualizarUsuario(id, datos, administrador.id) });
 }
 
 /** PUT /api/usuarios/:id/rol */
 export async function cambiarRoles(req: Request, res: Response): Promise<void> {
+  const administrador = obtenerUsuarioAutenticado(req);
   const { id } = idParamDto.parse(req.params);
   const { roles } = cambiarRolesDto.parse(req.body ?? {});
-  res.json({ data: await usuarioService.cambiarRoles(id, roles) });
+  res.json({ data: await usuarioService.cambiarRoles(id, roles, administrador.id) });
 }
 
 /** PATCH /api/usuarios/:id/estado */

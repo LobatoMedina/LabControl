@@ -16,6 +16,8 @@
  *   cobrables, crea la fila de `moras` (PENDIENTE) a nombre del solicitante.
  * - Todo en una transacción. El UPDATE del préstamo va condicionado a su estado, así que dos
  *   devoluciones simultáneas no pueden registrarse a la vez (la segunda recibe 409).
+ * - Auditoría (F6.03): PRESTAMO_DEVUELTO, un RECURSO_ESTADO_CAMBIADO por recurso,
+ *   INCIDENCIA_ABIERTA y MORA_GENERADA, en un solo INSERT dentro de la misma transacción.
  */
 import type { CondicionRecurso, EstadoRecurso, Prisma, TipoIncidencia } from '@prisma/client';
 import { prisma } from '../../prisma/prisma';
@@ -27,6 +29,7 @@ import {
   ErrorValidacion,
 } from '../errors/app.error';
 import type { UsuarioAutenticado } from '../types/auth.types';
+import { registrarAuditorias, type EntradaAuditoria } from './auditoria.service';
 import { obtenerConfiguracion } from './configuracion.service';
 import { calcularMora, SELECT_MORA, type CalculoMora, type MoraApi } from './mora.service';
 import {
@@ -160,6 +163,21 @@ export async function registrarDevolucion(
     }
 
     const incidencias: IncidenciaApi[] = [];
+    // F6.03: devolución, cambio de estado de cada recurso, incidencias y mora (misma transacción).
+    const auditoria: EntradaAuditoria[] = [
+      {
+        usuarioId: usuario.id,
+        accion: 'PRESTAMO_DEVUELTO',
+        entidad: 'PRESTAMO',
+        entidadId: prestamoId,
+        detalles: {
+          laboratorioId: prestamo.laboratorioId,
+          estadoAnterior: prestamo.estado,
+          diasRetraso: retraso.diasRetraso,
+          condiciones: devoluciones.map(({ recursoId, condicion }) => ({ recursoId, condicion })),
+        },
+      },
+    ];
     for (const devolucion of devoluciones) {
       // CHECK detalles_prestamo_devolucion_chk: DEVUELTO exige condición y fecha.
       await tx.detallePrestamo.update({
@@ -171,26 +189,40 @@ export async function registrarDevolucion(
           observacionesDevolucion: devolucion.observaciones,
         },
       });
+      const estadoNuevo = ESTADO_RECURSO_POR_CONDICION[devolucion.condicion];
       await tx.recurso.update({
         where: { id: devolucion.recursoId },
-        data: { estado: ESTADO_RECURSO_POR_CONDICION[devolucion.condicion] },
+        data: { estado: estadoNuevo },
+      });
+      auditoria.push({
+        usuarioId: usuario.id,
+        accion: 'RECURSO_ESTADO_CAMBIADO',
+        entidad: 'RECURSO',
+        entidadId: devolucion.recursoId,
+        detalles: { nuevo: estadoNuevo, condicion: devolucion.condicion, prestamoId },
       });
       if (devolucion.condicion !== 'BUENO') {
-        incidencias.push(
-          await tx.incidencia.create({
-            data: {
-              recursoId: devolucion.recursoId,
-              detallePrestamoId: devolucion.detalleId,
-              tipo: TIPO_INCIDENCIA_POR_CONDICION[devolucion.condicion],
-              // El DTO exige observaciones para DANADO y PERDIDO; el texto por defecto es defensivo.
-              descripcion:
-                devolucion.observaciones ??
-                `Recurso devuelto como ${devolucion.condicion} en el préstamo #${prestamoId}.`,
-              reportadoPorId: usuario.id,
-            },
-            select: SELECT_INCIDENCIA,
-          }),
-        );
+        const incidencia = await tx.incidencia.create({
+          data: {
+            recursoId: devolucion.recursoId,
+            detallePrestamoId: devolucion.detalleId,
+            tipo: TIPO_INCIDENCIA_POR_CONDICION[devolucion.condicion],
+            // El DTO exige observaciones para DANADO y PERDIDO; el texto por defecto es defensivo.
+            descripcion:
+              devolucion.observaciones ??
+              `Recurso devuelto como ${devolucion.condicion} en el préstamo #${prestamoId}.`,
+            reportadoPorId: usuario.id,
+          },
+          select: SELECT_INCIDENCIA,
+        });
+        incidencias.push(incidencia);
+        auditoria.push({
+          usuarioId: usuario.id,
+          accion: 'INCIDENCIA_ABIERTA',
+          entidad: 'INCIDENCIA',
+          entidadId: incidencia.id,
+          detalles: { recursoId: devolucion.recursoId, tipo: incidencia.tipo, prestamoId },
+        });
       }
     }
 
@@ -211,6 +243,23 @@ export async function registrarDevolucion(
             select: SELECT_MORA,
           })
         : null;
+    if (mora) {
+      // Lo genera el sistema (Conflicto 5), pero en la acción del Encargado que recibió.
+      auditoria.push({
+        usuarioId: usuario.id,
+        accion: 'MORA_GENERADA',
+        entidad: 'MORA',
+        entidadId: mora.id,
+        detalles: {
+          prestamoId,
+          usuarioMorosoId: prestamo.solicitanteId,
+          diasRetraso: retraso.diasRetraso,
+          diasCobrables: retraso.diasCobrables,
+          montoTotal: retraso.montoTotal,
+        },
+      });
+    }
+    await registrarAuditorias(tx, auditoria);
 
     const actualizado = await tx.prestamo.findUniqueOrThrow({
       where: { id: prestamoId },

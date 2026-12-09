@@ -12,6 +12,8 @@
  * - No se quita el rol ENCARGADO_LAB a quien tiene laboratorios asignados vigentes: antes hay que
  *   reasignarlos (Conflicto 8; la asignación de encargados es de D4.01).
  * - Correo siempre en minúsculas (comentario de `Usuario.correo` en schema.prisma).
+ * - Auditoría (F6.03, W14): alta, edición, perfil propio, roles y estado se registran en la misma
+ *   transacción que el cambio. Nunca se guardan contraseñas: solo si se cambió.
  */
 import type { EstadoUsuario, Prisma, RolCodigo } from '@prisma/client';
 import { prisma } from '../../prisma/prisma';
@@ -25,6 +27,7 @@ import type {
 } from '../dto/usuario.dto';
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from '../errors/app.error';
 import { compararContrasena, hashearContrasena } from '../utils/password.util';
+import { camposEnviados, registrarAuditoria } from './auditoria.service';
 
 /** Columnas que se devuelven de un usuario (nunca `contrasenaHash`). */
 export const SELECT_PERFIL = {
@@ -188,7 +191,20 @@ export async function actualizarPerfilPropio(
     await buscarUsuario(id);
   }
 
-  const actualizado = await prisma.usuario.update({ where: { id }, data, select: SELECT_PERFIL });
+  const actualizado = await prisma.$transaction(async (tx) => {
+    const perfil = await tx.usuario.update({ where: { id }, data, select: SELECT_PERFIL });
+    await registrarAuditoria(tx, {
+      usuarioId: id,
+      accion: 'PERFIL_ACTUALIZADO',
+      entidad: 'USUARIO',
+      entidadId: id,
+      detalles: {
+        campos: camposEnviados(datos, ['contrasenaActual', 'contrasenaNueva']),
+        cambioContrasena: datos.contrasenaNueva !== undefined,
+      },
+    });
+    return perfil;
+  });
   return aPerfil(actualizado);
 }
 
@@ -226,22 +242,36 @@ export async function listarUsuarios(
   return { usuarios: filas.map(aPerfil), total };
 }
 
-/** POST /api/usuarios — crea una cuenta ACTIVA con los roles indicados. */
-export async function crearUsuario(datos: CrearUsuarioDto): Promise<PerfilUsuario> {
+/** POST /api/usuarios — crea una cuenta ACTIVA con los roles indicados. `actorId` = ADMINISTRADOR. */
+export async function crearUsuario(
+  datos: CrearUsuarioDto,
+  actorId: number,
+): Promise<PerfilUsuario> {
   const correo = normalizarCorreo(datos.correo);
   await asegurarDatosUnicos({ correo, codigoInstitucional: datos.codigoInstitucional });
+  const contrasenaHash = await hashearContrasena(datos.contrasena);
 
-  const usuario = await prisma.usuario.create({
-    data: {
-      nombre: datos.nombre,
-      apellido: datos.apellido,
-      correo,
-      telefono: datos.telefono,
-      codigoInstitucional: datos.codigoInstitucional,
-      contrasenaHash: await hashearContrasena(datos.contrasena),
-      roles: { create: datos.roles.map((codigo) => ({ rol: { connect: { codigo } } })) },
-    },
-    select: SELECT_PERFIL,
+  const usuario = await prisma.$transaction(async (tx) => {
+    const creado = await tx.usuario.create({
+      data: {
+        nombre: datos.nombre,
+        apellido: datos.apellido,
+        correo,
+        telefono: datos.telefono,
+        codigoInstitucional: datos.codigoInstitucional,
+        contrasenaHash,
+        roles: { create: datos.roles.map((codigo) => ({ rol: { connect: { codigo } } })) },
+      },
+      select: SELECT_PERFIL,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'USUARIO_CREADO',
+      entidad: 'USUARIO',
+      entidadId: creado.id,
+      detalles: { correo, roles: datos.roles },
+    });
+    return creado;
   });
   return aPerfil(usuario);
 }
@@ -250,6 +280,7 @@ export async function crearUsuario(datos: CrearUsuarioDto): Promise<PerfilUsuari
 export async function actualizarUsuario(
   id: number,
   datos: ActualizarUsuarioDto,
+  actorId: number,
 ): Promise<PerfilUsuario> {
   await buscarUsuario(id);
   const correo = datos.correo === undefined ? undefined : normalizarCorreo(datos.correo);
@@ -266,7 +297,20 @@ export async function actualizarUsuario(
     data.contrasenaHash = await hashearContrasena(datos.contrasena);
   }
 
-  const actualizado = await prisma.usuario.update({ where: { id }, data, select: SELECT_PERFIL });
+  const actualizado = await prisma.$transaction(async (tx) => {
+    const perfil = await tx.usuario.update({ where: { id }, data, select: SELECT_PERFIL });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'USUARIO_ACTUALIZADO',
+      entidad: 'USUARIO',
+      entidadId: id,
+      detalles: {
+        campos: camposEnviados(datos, ['contrasena']),
+        contrasenaRestablecida: datos.contrasena !== undefined,
+      },
+    });
+    return perfil;
+  });
   return aPerfil(actualizado);
 }
 
@@ -274,7 +318,11 @@ export async function actualizarUsuario(
  * PUT /api/usuarios/:id/rol — reemplaza los roles del usuario por `roles`.
  * Conserva la fecha de asignación de los roles que se mantienen. Va en una transacción.
  */
-export async function cambiarRoles(id: number, roles: RolCodigo[]): Promise<PerfilUsuario> {
+export async function cambiarRoles(
+  id: number,
+  roles: RolCodigo[],
+  actorId: number,
+): Promise<PerfilUsuario> {
   const usuario = await buscarUsuario(id);
   const actuales = usuario.roles.map(({ rol }) => rol.codigo);
   const quitados = actuales.filter((codigo) => !roles.includes(codigo));
@@ -304,6 +352,13 @@ export async function cambiarRoles(id: number, roles: RolCodigo[]): Promise<Perf
     await tx.usuarioRol.createMany({
       data: idsRol.map((rolId) => ({ usuarioId: id, rolId })),
       skipDuplicates: true,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'USUARIO_ROLES_CAMBIADOS',
+      entidad: 'USUARIO',
+      entidadId: id,
+      detalles: { anteriores: actuales, nuevos: roles },
     });
     return tx.usuario.findUniqueOrThrow({ where: { id }, select: SELECT_PERFIL });
   });
@@ -336,10 +391,20 @@ export async function cambiarEstado(
     }
   }
 
-  const actualizado = await prisma.usuario.update({
-    where: { id },
-    data: { estado, motivoBloqueo: estado === 'BLOQUEADO' ? motivo : null },
-    select: SELECT_PERFIL,
+  const actualizado = await prisma.$transaction(async (tx) => {
+    const perfil = await tx.usuario.update({
+      where: { id },
+      data: { estado, motivoBloqueo: estado === 'BLOQUEADO' ? motivo : null },
+      select: SELECT_PERFIL,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: idAdministrador,
+      accion: 'USUARIO_ESTADO_CAMBIADO',
+      entidad: 'USUARIO',
+      entidadId: id,
+      detalles: { anterior: usuario.estado, nuevo: estado, motivo: motivo ?? null },
+    });
+    return perfil;
   });
   return aPerfil(actualizado);
 }

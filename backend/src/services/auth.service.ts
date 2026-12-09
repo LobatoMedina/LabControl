@@ -9,6 +9,11 @@
  * Cuentas BLOQUEADO / INACTIVO (matriz_actores.md: "Debe tener cuenta activa"; Conflicto 6):
  * no pueden iniciar sesión → 403 `USUARIO_BLOQUEADO` (con el motivo) o `USUARIO_INACTIVO`. El
  * estado solo se revela si la contraseña es correcta; si no, 401 genérico.
+ *
+ * Auditoría (F6.03, W14): el registro y el login correcto se registran en la misma transacción
+ * que su escritura; los logins fallidos se registran con `registrarAuditoriaSinFallar` (si la
+ * bitácora fallara, la respuesta sigue siendo el 401/403 correspondiente). Nunca se guarda la
+ * contraseña: solo el correo intentado y el motivo del fallo.
  */
 import { prisma } from '../../prisma/prisma';
 import { ROL_AUTORREGISTRO } from '../constants/roles.constants';
@@ -21,6 +26,7 @@ import {
   compararContrasena,
   hashearContrasena,
 } from '../utils/password.util';
+import { registrarAuditoria, registrarAuditoriaSinFallar } from './auditoria.service';
 import {
   SELECT_PERFIL,
   aPerfil,
@@ -28,6 +34,30 @@ import {
   normalizarCorreo,
   type PerfilUsuario,
 } from './user.service';
+
+/** Motivo de un login fallido en la bitácora (no se revela al cliente más allá del 401/403). */
+type MotivoLoginFallido =
+  | 'CORREO_NO_REGISTRADO'
+  | 'CONTRASENA_INCORRECTA'
+  | 'USUARIO_BLOQUEADO'
+  | 'USUARIO_INACTIVO';
+
+/** Longitud de `usuarios.correo` (VarChar(150)). */
+const MAX_CORREO = 150;
+
+async function auditarLoginFallido(
+  usuarioId: number | null,
+  correo: string,
+  motivo: MotivoLoginFallido,
+): Promise<void> {
+  await registrarAuditoriaSinFallar({
+    usuarioId,
+    accion: 'LOGIN_FALLIDO',
+    entidad: 'USUARIO',
+    entidadId: usuarioId,
+    detalles: { correo: correo.slice(0, MAX_CORREO), motivo },
+  });
+}
 
 export interface ResultadoAutenticacion {
   token: string;
@@ -47,18 +77,30 @@ function credencialesInvalidas(): ErrorNoAutenticado {
 export async function registrar(datos: RegistroDto): Promise<ResultadoAutenticacion> {
   const correo = normalizarCorreo(datos.correo);
   await asegurarDatosUnicos({ correo, codigoInstitucional: datos.codigoInstitucional });
+  // El hash (bcrypt, lento) se calcula antes de abrir la transacción.
+  const contrasenaHash = await hashearContrasena(datos.contrasena);
 
-  const usuario = await prisma.usuario.create({
-    data: {
-      nombre: datos.nombre,
-      apellido: datos.apellido,
-      correo,
-      telefono: datos.telefono,
-      codigoInstitucional: datos.codigoInstitucional,
-      contrasenaHash: await hashearContrasena(datos.contrasena),
-      roles: { create: [{ rol: { connect: { codigo: ROL_AUTORREGISTRO } } }] },
-    },
-    select: SELECT_PERFIL,
+  const usuario = await prisma.$transaction(async (tx) => {
+    const creado = await tx.usuario.create({
+      data: {
+        nombre: datos.nombre,
+        apellido: datos.apellido,
+        correo,
+        telefono: datos.telefono,
+        codigoInstitucional: datos.codigoInstitucional,
+        contrasenaHash,
+        roles: { create: [{ rol: { connect: { codigo: ROL_AUTORREGISTRO } } }] },
+      },
+      select: SELECT_PERFIL,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: creado.id,
+      accion: 'USUARIO_REGISTRADO',
+      entidad: 'USUARIO',
+      entidadId: creado.id,
+      detalles: { correo, roles: [ROL_AUTORREGISTRO] },
+    });
+    return creado;
   });
 
   const perfil = aPerfil(usuario);
@@ -67,20 +109,24 @@ export async function registrar(datos: RegistroDto): Promise<ResultadoAutenticac
 
 /** POST /api/auth/login */
 export async function iniciarSesion(datos: LoginDto): Promise<ResultadoAutenticacion> {
+  const correo = normalizarCorreo(datos.correo);
   const usuario = await prisma.usuario.findUnique({
-    where: { correo: normalizarCorreo(datos.correo) },
+    where: { correo },
     select: { ...SELECT_PERFIL, contrasenaHash: true },
   });
 
   if (!usuario) {
     await compararConHashFicticio(datos.contrasena);
+    await auditarLoginFallido(null, correo, 'CORREO_NO_REGISTRADO');
     throw credencialesInvalidas();
   }
   if (!(await compararContrasena(datos.contrasena, usuario.contrasenaHash))) {
+    await auditarLoginFallido(usuario.id, correo, 'CONTRASENA_INCORRECTA');
     throw credencialesInvalidas();
   }
 
   if (usuario.estado === 'BLOQUEADO') {
+    await auditarLoginFallido(usuario.id, correo, 'USUARIO_BLOQUEADO');
     throw new ErrorProhibido(
       'USUARIO_BLOQUEADO',
       'Su cuenta está bloqueada. Contacte con el Administrador del sistema.',
@@ -88,16 +134,26 @@ export async function iniciarSesion(datos: LoginDto): Promise<ResultadoAutentica
     );
   }
   if (usuario.estado === 'INACTIVO') {
+    await auditarLoginFallido(usuario.id, correo, 'USUARIO_INACTIVO');
     throw new ErrorProhibido(
       'USUARIO_INACTIVO',
       'Su cuenta está desactivada. Contacte con el Administrador del sistema.',
     );
   }
 
-  const actualizado = await prisma.usuario.update({
-    where: { id: usuario.id },
-    data: { ultimoAcceso: new Date() },
-    select: SELECT_PERFIL,
+  const actualizado = await prisma.$transaction(async (tx) => {
+    const conAcceso = await tx.usuario.update({
+      where: { id: usuario.id },
+      data: { ultimoAcceso: new Date() },
+      select: SELECT_PERFIL,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: usuario.id,
+      accion: 'LOGIN_EXITOSO',
+      entidad: 'USUARIO',
+      entidadId: usuario.id,
+    });
+    return conAcceso;
   });
 
   const perfil = aPerfil(actualizado);

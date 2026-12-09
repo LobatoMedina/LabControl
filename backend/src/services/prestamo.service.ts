@@ -21,6 +21,9 @@
  *   `detalles_prestamo_recurso_activo_key` es la última defensa contra la doble asignación.
  * - Decisión 30: PRESTADO (y la vuelta a DISPONIBLE/PERDIDO, en devolucion.service.ts) solo se
  *   escriben aquí, dentro de transacciones.
+ * - Auditoría (F6.03): crear (PRESTAMO_CREADO), aprobar (PRESTAMO_APROBADO + un
+ *   RECURSO_ESTADO_CAMBIADO por recurso) y rechazar (PRESTAMO_RECHAZADO) escriben en `auditoria`
+ *   dentro de la misma transacción: una aprobación que pierde la carrera (409) no deja registro.
  */
 import type { EstadoPrestamo, Prisma, RolCodigo } from '@prisma/client';
 import { prisma } from '../../prisma/prisma';
@@ -33,9 +36,10 @@ import {
   ErrorValidacion,
 } from '../errors/app.error';
 import type { UsuarioAutenticado } from '../types/auth.types';
-import { esAdministrador, tieneAlcanceLaboratorio, tieneAlgunRol } from '../utils/rbac.util';
+import { tieneAlcanceLaboratorio, tieneAlgunRol } from '../utils/rbac.util';
+import { registrarAuditoria, registrarAuditorias } from './auditoria.service';
 import { obtenerConfiguracion, type ConfiguracionPrestamos } from './configuracion.service';
-import { asegurarLaboratorioActivo } from './laboratorio.service';
+import { asegurarGestionLaboratorio, asegurarLaboratorioActivo } from './laboratorio.service';
 import {
   calcularMora,
   marcarPrestamosVencidos,
@@ -115,40 +119,11 @@ export async function buscarPrestamo(id: number): Promise<PrestamoApi> {
 }
 
 /**
- * Quien aprueba, rechaza o recibe una devolución debe ser ADMINISTRADOR o Encargado del
- * laboratorio del préstamo. Para el Encargado:
- * 1. alcance según su JWT (Conflicto 2) → 403 `LABORATORIO_FUERA_DE_ALCANCE`, sin consultar la BD;
- * 2. W15: el JWT es sin estado, así que se confirma en la BD que la asignación sigue vigente
- *    (`fechaFin = null`) y que su cuenta está ACTIVA → 403 `ENCARGADO_NO_VIGENTE`.
+ * Quien aprueba, rechaza o recibe una devolución debe ser ADMINISTRADOR o Encargado VIGENTE del
+ * laboratorio del préstamo (W15). (Parte 6) La función vive ahora en laboratorio.service.ts, porque
+ * también la usan las escrituras de recursos; se reexporta aquí para devolucion.service.ts.
  */
-export async function asegurarGestionLaboratorio(
-  usuario: UsuarioAutenticado,
-  laboratorioId: number,
-): Promise<void> {
-  if (esAdministrador(usuario)) return;
-  if (!tieneAlcanceLaboratorio(usuario, laboratorioId)) {
-    throw new ErrorProhibido(
-      'LABORATORIO_FUERA_DE_ALCANCE',
-      'Solo puede gestionar préstamos de los laboratorios a su cargo.',
-    );
-  }
-  const asignacion = await prisma.laboratorioEncargado.findFirst({
-    where: {
-      laboratorioId,
-      usuarioId: usuario.id,
-      fechaFin: null,
-      usuario: { estado: 'ACTIVO' },
-    },
-    select: { id: true },
-  });
-  if (!asignacion) {
-    throw new ErrorProhibido(
-      'ENCARGADO_NO_VIGENTE',
-      'Ya no es Encargado vigente de este laboratorio o su cuenta no está activa. ' +
-        'Inicie sesión de nuevo.',
-    );
-  }
-}
+export { asegurarGestionLaboratorio };
 
 // ---------------------------------------------------------------------------------------------
 // E5.01 — Solicitud
@@ -328,19 +303,35 @@ export async function crearPrestamo(
     );
   }
 
-  // Un solo INSERT con los detalles anidados (atómico). `fechaSolicitud` se fija aquí para que el
-  // CHECK `prestamos_fecha_devolucion_esperada_chk` use la misma hora que la validación del plazo.
-  return prisma.prestamo.create({
-    data: {
-      solicitanteId: usuario.id,
-      rolSolicitante,
-      laboratorioId,
-      proposito: datos.proposito,
-      fechaSolicitud: ahora,
-      fechaDevolucionEsperada: datos.fechaDevolucionEsperada,
-      detalles: { create: datos.recursos.map((recursoId) => ({ recursoId })) },
-    },
-    select: SELECT_PRESTAMO,
+  // Un solo INSERT con los detalles anidados. `fechaSolicitud` se fija aquí para que el CHECK
+  // `prestamos_fecha_devolucion_esperada_chk` use la misma hora que la validación del plazo.
+  // F6.03: el registro de auditoría va en la misma transacción.
+  return prisma.$transaction(async (tx) => {
+    const prestamo = await tx.prestamo.create({
+      data: {
+        solicitanteId: usuario.id,
+        rolSolicitante,
+        laboratorioId,
+        proposito: datos.proposito,
+        fechaSolicitud: ahora,
+        fechaDevolucionEsperada: datos.fechaDevolucionEsperada,
+        detalles: { create: datos.recursos.map((recursoId) => ({ recursoId })) },
+      },
+      select: SELECT_PRESTAMO,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: usuario.id,
+      accion: 'PRESTAMO_CREADO',
+      entidad: 'PRESTAMO',
+      entidadId: prestamo.id,
+      detalles: {
+        laboratorioId,
+        rolSolicitante,
+        recursos: datos.recursos,
+        fechaDevolucionEsperada: datos.fechaDevolucionEsperada.toISOString(),
+      },
+    });
+    return prestamo;
   });
 }
 
@@ -546,6 +537,24 @@ export async function aprobarPrestamo(
       data: { estado: 'ACTIVO' },
     });
 
+    // 5. F6.03: aprobación y cambio de estado de cada recurso (DISPONIBLE → PRESTADO).
+    await registrarAuditorias(tx, [
+      {
+        usuarioId: usuario.id,
+        accion: 'PRESTAMO_APROBADO',
+        entidad: 'PRESTAMO',
+        entidadId: id,
+        detalles: { laboratorioId: prestamo.laboratorioId, recursos: recursoIds },
+      },
+      ...recursos.map(({ id: recursoId, codigoInterno }) => ({
+        usuarioId: usuario.id,
+        accion: 'RECURSO_ESTADO_CAMBIADO' as const,
+        entidad: 'RECURSO' as const,
+        entidadId: recursoId,
+        detalles: { codigoInterno, anterior: 'DISPONIBLE', nuevo: 'PRESTADO', prestamoId: id },
+      })),
+    ]);
+
     return tx.prestamo.findUniqueOrThrow({ where: { id }, select: SELECT_PRESTAMO });
   });
 }
@@ -576,6 +585,13 @@ export async function rechazarPrestamo(
     await tx.detallePrestamo.updateMany({
       where: { prestamoId: id, estado: 'PENDIENTE' },
       data: { estado: 'RECHAZADO' },
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: usuario.id,
+      accion: 'PRESTAMO_RECHAZADO',
+      entidad: 'PRESTAMO',
+      entidadId: id,
+      detalles: { laboratorioId: prestamo.laboratorioId, motivo },
     });
     return tx.prestamo.findUniqueOrThrow({ where: { id }, select: SELECT_PRESTAMO });
   });

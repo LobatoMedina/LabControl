@@ -15,7 +15,7 @@ import {
   revisarVencimientos,
 } from '../src/jobs/vencimientos.job';
 import { calcularMora, marcarPrestamosVencidos, MS_POR_DIA } from '../src/services/mora.service';
-import { reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
+import { entradasAuditoria, reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
 
 const db = prisma as unknown as PrismaFalso;
 const ESPERADA = new Date('2026-12-10T18:00:00.000Z');
@@ -77,6 +77,23 @@ describe('marcarPrestamosVencidos', () => {
       where: { estado: 'ACTIVO', fechaDevolucionEsperada: { lt: ahora } },
       data: { estado: 'VENCIDO' },
     });
+    // F6.03: un único registro del sistema (sin usuario) por pasada con cambios.
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: null,
+        accion: 'PRESTAMOS_VENCIDOS_MARCADOS',
+        entidad: 'PRESTAMO',
+        entidadId: null,
+        detalles: { cantidad: 3, fechaCorte: '2026-12-11T00:00:00.000Z' },
+      }),
+    ]);
+  });
+
+  it('si no vence ningún préstamo no escribe en la bitácora (el job corre cada 15 min)', async () => {
+    db.prestamo.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(marcarPrestamosVencidos()).resolves.toBe(0);
+    expect(db.auditoria.createMany).not.toHaveBeenCalled();
   });
 });
 

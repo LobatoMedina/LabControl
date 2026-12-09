@@ -4,7 +4,8 @@
  * Cada `intervaloMs` pasa a VENCIDO los préstamos ACTIVOS cuya fecha de devolución esperada ya
  * pasó (`marcarPrestamosVencidos`). Usa `setInterval` de Node (sin dependencias nuevas) y lo
  * arranca server.ts; los tests no lo cargan. El temporizador usa `unref()` para no impedir que el
- * proceso termine. La Parte 6 (F6.02) puede engancharse aquí para enviar las alertas de vencimiento.
+ * proceso termine. Las alertas de vencimiento por correo (F6.02) van en su propio job
+ * (notificaciones.job.ts), que no depende de este: también avisa de los ACTIVOS fuera de plazo.
  */
 import { marcarPrestamosVencidos } from '../services/mora.service';
 

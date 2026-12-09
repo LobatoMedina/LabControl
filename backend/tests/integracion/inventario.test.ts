@@ -186,7 +186,9 @@ describe('D4.01 — encargados contra PostgreSQL', () => {
     // El seed asigna un único encargado por laboratorio.
     expect(await vigentes()).toBe(1);
 
-    await expect(desasignarEncargado(labComp, encargadoCompId)).rejects.toMatchObject({
+    await expect(
+      desasignarEncargado(labComp, encargadoCompId, administrador.id),
+    ).rejects.toMatchObject({
       estado: 409,
       codigo: 'ULTIMO_ENCARGADO',
     });

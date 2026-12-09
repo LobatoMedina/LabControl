@@ -8,6 +8,7 @@
  *   desactiva (`activo = false`). Una categoría inactiva sigue clasificando sus recursos, pero no
  *   admite recursos nuevos (`asegurarCategoriaActiva`, que usa recurso.service).
  * - El nombre es único sin distinguir mayúsculas (409 `CATEGORIA_DUPLICADA`).
+ * - Auditoría (F6.03): alta, edición y desactivación se registran en la misma transacción.
  */
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../prisma/prisma';
@@ -17,6 +18,7 @@ import type {
   ListarCategoriasDto,
 } from '../dto/categoria.dto';
 import { ErrorConflicto, ErrorNoEncontrado } from '../errors/app.error';
+import { camposEnviados, registrarAuditoria } from './auditoria.service';
 
 /** Columnas que devuelve la API de una categoría. */
 export const SELECT_CATEGORIA = {
@@ -87,12 +89,25 @@ export async function listarCategorias(
   return { categorias, total };
 }
 
-/** POST /api/categorias — se crea activa. */
-export async function crearCategoria(datos: CrearCategoriaDto): Promise<CategoriaApi> {
+/** POST /api/categorias — se crea activa. `actorId` = ADMINISTRADOR (auditoría F6.03). */
+export async function crearCategoria(
+  datos: CrearCategoriaDto,
+  actorId: number,
+): Promise<CategoriaApi> {
   await asegurarNombreLibre(datos.nombre);
-  return prisma.categoria.create({
-    data: { nombre: datos.nombre, descripcion: datos.descripcion },
-    select: SELECT_CATEGORIA,
+  return prisma.$transaction(async (tx) => {
+    const categoria = await tx.categoria.create({
+      data: { nombre: datos.nombre, descripcion: datos.descripcion },
+      select: SELECT_CATEGORIA,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'CATEGORIA_CREADA',
+      entidad: 'CATEGORIA',
+      entidadId: categoria.id,
+      detalles: { nombre: categoria.nombre },
+    });
+    return categoria;
   });
 }
 
@@ -100,23 +115,45 @@ export async function crearCategoria(datos: CrearCategoriaDto): Promise<Categori
 export async function actualizarCategoria(
   id: number,
   datos: ActualizarCategoriaDto,
+  actorId: number,
 ): Promise<CategoriaApi> {
-  await obtenerCategoria(id);
+  const anterior = await obtenerCategoria(id);
   if (datos.nombre !== undefined) await asegurarNombreLibre(datos.nombre, id);
 
-  return prisma.categoria.update({
-    where: { id },
-    data: { nombre: datos.nombre, descripcion: datos.descripcion, activo: datos.activo },
-    select: SELECT_CATEGORIA,
+  return prisma.$transaction(async (tx) => {
+    const categoria = await tx.categoria.update({
+      where: { id },
+      data: { nombre: datos.nombre, descripcion: datos.descripcion, activo: datos.activo },
+      select: SELECT_CATEGORIA,
+    });
+    const seDesactiva = anterior.activo && !categoria.activo;
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: seDesactiva ? 'CATEGORIA_DESACTIVADA' : 'CATEGORIA_ACTUALIZADA',
+      entidad: 'CATEGORIA',
+      entidadId: id,
+      detalles: { campos: camposEnviados(datos), activo: categoria.activo },
+    });
+    return categoria;
   });
 }
 
 /** DELETE /api/categorias/:id — baja lógica (`activo = false`). Idempotente. */
-export async function desactivarCategoria(id: number): Promise<CategoriaApi> {
-  await obtenerCategoria(id);
-  return prisma.categoria.update({
-    where: { id },
-    data: { activo: false },
-    select: SELECT_CATEGORIA,
+export async function desactivarCategoria(id: number, actorId: number): Promise<CategoriaApi> {
+  const anterior = await obtenerCategoria(id);
+  return prisma.$transaction(async (tx) => {
+    const categoria = await tx.categoria.update({
+      where: { id },
+      data: { activo: false },
+      select: SELECT_CATEGORIA,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'CATEGORIA_DESACTIVADA',
+      entidad: 'CATEGORIA',
+      entidadId: id,
+      detalles: { yaEstabaInactiva: !anterior.activo },
+    });
+    return categoria;
   });
 }

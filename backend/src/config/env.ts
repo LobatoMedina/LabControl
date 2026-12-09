@@ -55,4 +55,56 @@ export function obtenerEnv(): Env {
 /** Olvida la configuración en caché (solo para tests que cambian variables con vi.stubEnv). */
 export function reiniciarEnv(): void {
   envEnCache = undefined;
+  smtpEnCache = undefined;
+}
+
+// ---------------------------------------------------------------------------------------------
+// (Parte 6, F6.02) Correo SMTP. Esquema APARTE para que las notificaciones no dependan de
+// JWT_SECRET y para no cambiar `Env` (tests/env.test.ts). Todas las variables son opcionales y
+// tienen los mismos valores por defecto que .env.example (Mailpit en localhost:1025).
+// ---------------------------------------------------------------------------------------------
+
+const esquemaSmtp = z.object({
+  SMTP_HOST: z.string().default('localhost'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().default('UniHelp <no-responder@unihelp.local>'),
+  /** Zona horaria IANA con la que los correos muestran las fechas (además, en UTC). */
+  ZONA_HORARIA: z
+    .string()
+    .default('America/Guayaquil')
+    .refine(esZonaHorariaValida, 'ZONA_HORARIA debe ser una zona IANA, p. ej. America/Guayaquil.'),
+});
+
+function esZonaHorariaValida(zona: string): boolean {
+  try {
+    new Intl.DateTimeFormat('es', { timeZone: zona });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type ConfigSmtp = z.infer<typeof esquemaSmtp>;
+
+/** Valida las variables SMTP_* (las vacías cuentan como no definidas). Lanza si son inválidas. */
+export function cargarConfigSmtp(fuente: NodeJS.ProcessEnv = process.env): ConfigSmtp {
+  const definidas = Object.fromEntries(Object.entries(fuente).filter(([, valor]) => valor !== ''));
+  const resultado = esquemaSmtp.safeParse(definidas);
+  if (!resultado.success) {
+    const problemas = resultado.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Variables SMTP inválidas: ${problemas}`);
+  }
+  return resultado.data;
+}
+
+let smtpEnCache: ConfigSmtp | undefined;
+
+/** Configuración SMTP validada de `process.env` (se calcula una sola vez). */
+export function obtenerConfigSmtp(): ConfigSmtp {
+  smtpEnCache ??= cargarConfigSmtp();
+  return smtpEnCache;
 }

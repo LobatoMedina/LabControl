@@ -15,6 +15,8 @@
  * - Ver los encargados: ADMINISTRADOR, AUDITOR y el Encargado de ese laboratorio.
  * - El JWT es sin estado (decisión 18): el Encargado ve el cambio de laboratorios en su siguiente
  *   inicio de sesión.
+ * - Auditoría (F6.03, W14): alta, edición y desactivación de laboratorios y asignación,
+ *   desasignación y sustitución de encargados se registran en la misma transacción (`actorId`).
  */
 import type { EstadoPrestamo, Prisma } from '@prisma/client';
 import { prisma } from '../../prisma/prisma';
@@ -31,7 +33,8 @@ import {
   ErrorValidacion,
 } from '../errors/app.error';
 import type { UsuarioAutenticado } from '../types/auth.types';
-import { tieneAlcanceLaboratorio, tieneAlgunRol } from '../utils/rbac.util';
+import { esAdministrador, tieneAlcanceLaboratorio, tieneAlgunRol } from '../utils/rbac.util';
+import { camposEnviados, registrarAuditoria } from './auditoria.service';
 
 /** Columnas que devuelve la API de un laboratorio. */
 export const SELECT_LABORATORIO = {
@@ -91,6 +94,46 @@ export async function asegurarLaboratorioActivo(id: number): Promise<Laboratorio
     throw new ErrorConflicto('LABORATORIO_INACTIVO', 'El laboratorio está desactivado.');
   }
   return laboratorio;
+}
+
+/**
+ * Escrituras por laboratorio (préstamos: aprobar, rechazar, devolver; recursos: crear, editar,
+ * dar de baja). El ADMINISTRADOR pasa siempre. Para el Encargado:
+ * 1. alcance según su JWT (Conflicto 2) → 403 `LABORATORIO_FUERA_DE_ALCANCE`, sin consultar la BD;
+ * 2. W15: el JWT es sin estado, así que se confirma en la BD que la asignación sigue vigente
+ *    (`fechaFin = null`) y que su cuenta está ACTIVA → 403 `ENCARGADO_NO_VIGENTE`.
+ * (Parte 6: se movió aquí desde prestamo.service.ts, que la reexporta; decisión 36.)
+ *
+ * @param objeto Qué gestiona, para el mensaje de error ("préstamos" o "recursos").
+ */
+export async function asegurarGestionLaboratorio(
+  usuario: UsuarioAutenticado,
+  laboratorioId: number,
+  objeto: 'préstamos' | 'recursos' = 'préstamos',
+): Promise<void> {
+  if (esAdministrador(usuario)) return;
+  if (!tieneAlcanceLaboratorio(usuario, laboratorioId)) {
+    throw new ErrorProhibido(
+      'LABORATORIO_FUERA_DE_ALCANCE',
+      `Solo puede gestionar ${objeto} de los laboratorios a su cargo.`,
+    );
+  }
+  const asignacion = await prisma.laboratorioEncargado.findFirst({
+    where: {
+      laboratorioId,
+      usuarioId: usuario.id,
+      fechaFin: null,
+      usuario: { estado: 'ACTIVO' },
+    },
+    select: { id: true },
+  });
+  if (!asignacion) {
+    throw new ErrorProhibido(
+      'ENCARGADO_NO_VIGENTE',
+      'Ya no es Encargado vigente de este laboratorio o su cuenta no está activa. ' +
+        'Inicie sesión de nuevo.',
+    );
+  }
 }
 
 /** 409 si otro laboratorio ya usa el código o el nombre (el nombre, sin distinguir mayúsculas). */
@@ -154,16 +197,29 @@ export async function listarLaboratorios(
 }
 
 /** POST /api/laboratorios — se crea activo y sin encargados (se asignan después). */
-export async function crearLaboratorio(datos: CrearLaboratorioDto): Promise<LaboratorioApi> {
+export async function crearLaboratorio(
+  datos: CrearLaboratorioDto,
+  actorId: number,
+): Promise<LaboratorioApi> {
   await asegurarDatosUnicos({ codigo: datos.codigo, nombre: datos.nombre });
-  return prisma.laboratorio.create({
-    data: {
-      codigo: datos.codigo,
-      nombre: datos.nombre,
-      ubicacion: datos.ubicacion,
-      descripcion: datos.descripcion,
-    },
-    select: SELECT_LABORATORIO,
+  return prisma.$transaction(async (tx) => {
+    const laboratorio = await tx.laboratorio.create({
+      data: {
+        codigo: datos.codigo,
+        nombre: datos.nombre,
+        ubicacion: datos.ubicacion,
+        descripcion: datos.descripcion,
+      },
+      select: SELECT_LABORATORIO,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'LABORATORIO_CREADO',
+      entidad: 'LABORATORIO',
+      entidadId: laboratorio.id,
+      detalles: { codigo: laboratorio.codigo, nombre: laboratorio.nombre },
+    });
+    return laboratorio;
   });
 }
 
@@ -175,6 +231,7 @@ export async function crearLaboratorio(datos: CrearLaboratorioDto): Promise<Labo
 export async function actualizarLaboratorio(
   id: number,
   datos: ActualizarLaboratorioDto,
+  actorId: number,
 ): Promise<LaboratorioApi> {
   const actual = await obtenerLaboratorio(id);
   await asegurarDatosUnicos({ codigo: datos.codigo, nombre: datos.nombre }, id);
@@ -194,13 +251,15 @@ export async function actualizarLaboratorio(
   }
 
   return prisma.$transaction(async (tx) => {
+    let asignacionesCerradas = 0;
     if (seDesactiva) {
-      await tx.laboratorioEncargado.updateMany({
+      const cerradas = await tx.laboratorioEncargado.updateMany({
         where: { laboratorioId: id, fechaFin: null },
         data: { fechaFin: new Date() },
       });
+      asignacionesCerradas = cerradas.count;
     }
-    return tx.laboratorio.update({
+    const laboratorio = await tx.laboratorio.update({
       where: { id },
       data: {
         codigo: datos.codigo,
@@ -211,12 +270,25 @@ export async function actualizarLaboratorio(
       },
       select: SELECT_LABORATORIO,
     });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: seDesactiva ? 'LABORATORIO_DESACTIVADO' : 'LABORATORIO_ACTUALIZADO',
+      entidad: 'LABORATORIO',
+      entidadId: id,
+      detalles: seDesactiva
+        ? { campos: camposEnviados(datos), asignacionesCerradas }
+        : { campos: camposEnviados(datos) },
+    });
+    return laboratorio;
   });
 }
 
 /** DELETE /api/laboratorios/:id — baja lógica (ver `actualizarLaboratorio`). Idempotente. */
-export async function desactivarLaboratorio(id: number): Promise<LaboratorioApi> {
-  return actualizarLaboratorio(id, { activo: false });
+export async function desactivarLaboratorio(
+  id: number,
+  actorId: number,
+): Promise<LaboratorioApi> {
+  return actualizarLaboratorio(id, { activo: false }, actorId);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -308,15 +380,26 @@ async function buscarAsignacionVigente(
 export async function asignarEncargado(
   laboratorioId: number,
   usuarioId: number,
+  actorId: number,
 ): Promise<AsignacionApi> {
   await asegurarLaboratorioActivo(laboratorioId);
   await asegurarCandidatoEncargado(usuarioId);
   await asegurarNoAsignado(laboratorioId, usuarioId);
 
   // El índice único parcial `laboratorios_encargados_vigente_key` es la garantía final (P2002 → 409).
-  return prisma.laboratorioEncargado.create({
-    data: { laboratorioId, usuarioId },
-    select: SELECT_ASIGNACION,
+  return prisma.$transaction(async (tx) => {
+    const asignacion = await tx.laboratorioEncargado.create({
+      data: { laboratorioId, usuarioId },
+      select: SELECT_ASIGNACION,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'ENCARGADO_ASIGNADO',
+      entidad: 'LABORATORIO_ENCARGADO',
+      entidadId: asignacion.id,
+      detalles: { laboratorioId, encargadoId: usuarioId },
+    });
+    return asignacion;
   });
 }
 
@@ -328,6 +411,7 @@ export async function asignarEncargado(
 export async function desasignarEncargado(
   laboratorioId: number,
   usuarioId: number,
+  actorId: number,
 ): Promise<AsignacionApi> {
   const laboratorio = await obtenerLaboratorio(laboratorioId);
   const asignacion = await buscarAsignacionVigente(laboratorioId, usuarioId);
@@ -344,11 +428,19 @@ export async function desasignarEncargado(
         );
       }
     }
-    return tx.laboratorioEncargado.update({
+    const cerrada = await tx.laboratorioEncargado.update({
       where: { id: asignacion.id },
       data: { fechaFin: new Date() },
       select: SELECT_ASIGNACION,
     });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'ENCARGADO_DESASIGNADO',
+      entidad: 'LABORATORIO_ENCARGADO',
+      entidadId: asignacion.id,
+      detalles: { laboratorioId, encargadoId: usuarioId },
+    });
+    return cerrada;
   });
 }
 
@@ -360,6 +452,7 @@ export async function sustituirEncargado(
   laboratorioId: number,
   salienteId: number,
   sustitutoId: number,
+  actorId: number,
 ): Promise<{ saliente: AsignacionApi; entrante: AsignacionApi }> {
   if (salienteId === sustitutoId) {
     throw new ErrorValidacion(
@@ -381,6 +474,18 @@ export async function sustituirEncargado(
     const entrante = await tx.laboratorioEncargado.create({
       data: { laboratorioId, usuarioId: sustitutoId },
       select: SELECT_ASIGNACION,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: actorId,
+      accion: 'ENCARGADO_SUSTITUIDO',
+      entidad: 'LABORATORIO_ENCARGADO',
+      entidadId: entrante.id,
+      detalles: {
+        laboratorioId,
+        salienteId,
+        sustitutoId,
+        asignacionCerradaId: asignacion.id,
+      },
     });
     return { saliente, entrante };
   });

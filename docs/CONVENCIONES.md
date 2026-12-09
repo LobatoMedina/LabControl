@@ -28,7 +28,7 @@ Proyecto/
 │   │   ├── middleware/    auth, roles, auditoría, validación, errores
 │   │   ├── dto/           esquemas zod de entrada + tipos inferidos
 │   │   ├── errors/        AppError y subclases (400, 401, 403, 404, 409)
-│   │   ├── jobs/          tareas periódicas con setInterval que arranca server.ts (Parte 5: vencimientos)
+│   │   ├── jobs/          tareas periódicas con setInterval que arranca server.ts (Parte 5: vencimientos; Parte 6: notificaciones)
 │   │   ├── templates/     plantillas de correo (F6.02)
 │   │   └── utils/
 │   └── tests/             *.test.ts (Vitest + Supertest)
@@ -66,6 +66,8 @@ Proyecto/
 - **Error:** `{ "error": { "codigo": "PRESTAMO_RECURSO_NO_DISPONIBLE", "mensaje": "Texto en español", "detalles"?: ... } }`.
 - Códigos HTTP: 400 validación o regla de negocio, 401 sin token o token inválido, 403 rol o alcance insuficiente, 404 no existe, 409 conflicto (duplicado o estado incompatible).
 - Nunca se devuelve `contrasenaHash`.
+- (Parte 6) **Reportes** (`/api/reportes/*`): no se paginan. JSON `{ "data": [...], "meta": { "total", "truncado", "generadoEn", "laboratorios", ... } }`; con `?formato=csv` responden un archivo `text/csv; charset=utf-8` (`Content-Disposition: attachment`, BOM UTF-8, RFC 4180, CRLF, celdas que empiezan por `= + - @` prefijadas con `'`). El CSV se genera con `src/utils/csv.util.ts` (sin dependencias).
+- (Parte 6) **Auditoría**: toda escritura relevante llama a `registrarAuditoria(tx, …)` (`src/services/auditoria.service.ts`) **dentro de la misma transacción** que el cambio, con una acción de `src/constants/auditoria.constants.ts`. La tabla `auditoria` es de solo inserción (trigger); no se escribe nunca con `update`/`delete`.
 
 ### 3.2 Autenticación y roles
 
@@ -98,7 +100,9 @@ Proyecto/
 
 ## 5. Variables de entorno (`.env.example`)
 
-`NODE_ENV`, `PUERTO` (3000), `DATABASE_URL`, `SHADOW_DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `VITE_API_URL`.
+`NODE_ENV`, `PUERTO` (3000), `DATABASE_URL`, `SHADOW_DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `ZONA_HORARIA` (Parte 6; zona IANA de las fechas de los correos, `America/Guayaquil` por defecto), `VITE_API_URL`.
+
+(Parte 6) Las `SMTP_*` y `ZONA_HORARIA` se validan aparte con `obtenerConfigSmtp()` (`src/config/env.ts`); todas son opcionales y sus valores por defecto apuntan a Mailpit (`localhost:1025`). En Docker, `docker-compose.yml` fija `SMTP_HOST=mailpit` y la bandeja está en `http://localhost:8025`.
 
 Nunca se commitea un `.env` real (la skill `autocommit` lo bloquea).
 

@@ -27,6 +27,31 @@ export const CONFIGURACION_POR_DEFECTO: Readonly<ConfiguracionPrestamos> = {
   montoMoraPorDia: 1,
 };
 
+/** (Parte 6, F6.02) Parámetros de las notificaciones por correo. */
+export interface ConfiguracionNotificaciones {
+  notificacionesActivas: boolean;
+  /** Horas antes de la fecha de devolución en que se envía el recordatorio (24 por defecto). */
+  horasRecordatorioDevolucion: number;
+}
+
+export const CONFIGURACION_NOTIFICACIONES_POR_DEFECTO: Readonly<ConfiguracionNotificaciones> = {
+  notificacionesActivas: true,
+  horasRecordatorioDevolucion: 24,
+};
+
+/** Lee `notificacionesActivas` y `horasRecordatorioDevolucion` (valores por defecto si falta). */
+export async function obtenerConfiguracionNotificaciones(): Promise<ConfiguracionNotificaciones> {
+  const fila = await prisma.configuracionSistema.findUnique({
+    where: { id: 1 },
+    select: { notificacionesActivas: true, horasRecordatorioDevolucion: true },
+  });
+  if (!fila) return { ...CONFIGURACION_NOTIFICACIONES_POR_DEFECTO };
+  return {
+    notificacionesActivas: fila.notificacionesActivas,
+    horasRecordatorioDevolucion: fila.horasRecordatorioDevolucion,
+  };
+}
+
 export async function obtenerConfiguracion(): Promise<ConfiguracionPrestamos> {
   const fila = await prisma.configuracionSistema.findUnique({
     where: { id: 1 },

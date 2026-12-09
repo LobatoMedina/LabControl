@@ -24,7 +24,12 @@ import {
   USUARIOS,
   type UsuarioPrueba,
 } from './helpers/fabricas';
-import { reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
+import {
+  accionesAuditadas,
+  entradasAuditoria,
+  reiniciarPrismaFalso,
+  type PrismaFalso,
+} from './helpers/prisma-falso';
 
 const db = prisma as unknown as PrismaFalso;
 const DIA = 24 * 60 * 60 * 1000;
@@ -540,6 +545,18 @@ describe('PUT /api/prestamos/:id/aprobar (E5.02)', () => {
       where: { prestamoId: 5, estado: 'PENDIENTE' },
       data: { estado: 'ACTIVO' },
     });
+    // F6.03: aprobación y cambio de estado de cada recurso, en la misma transacción.
+    expect(accionesAuditadas(db)).toEqual([
+      'PRESTAMO_APROBADO',
+      'RECURSO_ESTADO_CAMBIADO',
+      'RECURSO_ESTADO_CAMBIADO',
+    ]);
+    expect(entradasAuditoria(db)[1]).toMatchObject({
+      usuarioId: 3,
+      entidad: 'RECURSO',
+      entidadId: '1',
+      detalles: { anterior: 'DISPONIBLE', nuevo: 'PRESTADO', prestamoId: 5 },
+    });
   });
 
   it('el Administrador aprueba en cualquier laboratorio sin consultar asignaciones', async () => {
@@ -663,6 +680,8 @@ describe('PUT /api/prestamos/:id/aprobar (E5.02)', () => {
     expect(res.body.error.codigo).toBe('RECURSO_YA_NO_DISPONIBLE');
     expect(db.detallePrestamo.updateMany).not.toHaveBeenCalled();
     expect(db.prestamo.findUniqueOrThrow).not.toHaveBeenCalled();
+    // F6.03: una aprobación revertida no deja registro en la bitácora.
+    expect(db.auditoria.createMany).not.toHaveBeenCalled();
   });
 
   it('no aprueba si el solicitante es moroso o si la fecha esperada ya pasó (409)', async () => {
@@ -747,6 +766,14 @@ describe('PUT /api/prestamos/:id/rechazar (E5.02)', () => {
     });
     // Rechazar no toca los recursos.
     expect(db.recurso.updateMany).not.toHaveBeenCalled();
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 3,
+        accion: 'PRESTAMO_RECHAZADO',
+        entidadId: '5',
+        detalles: { laboratorioId: 1, motivo: 'El equipo está reservado para una práctica' },
+      }),
+    ]);
   });
 
   it('exige motivo (400) y tampoco deja rechazar el propio préstamo (403)', async () => {

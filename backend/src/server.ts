@@ -1,6 +1,7 @@
 import { verificarConexion } from '../prisma/prisma';
 import { app } from './app';
 import { obtenerEnv } from './config/env';
+import { iniciarNotificaciones } from './jobs/notificaciones.job';
 import { iniciarRevisionVencimientos } from './jobs/vencimientos.job';
 
 /**
@@ -31,6 +32,9 @@ async function arrancar(): Promise<void> {
 
   // E5.03 (Conflicto 5): marca como VENCIDOS los préstamos fuera de plazo cada 15 minutos.
   iniciarRevisionVencimientos();
+  // F6.02: recordatorios de devolución (24–48 h antes) y alertas de vencimiento por correo.
+  // Un fallo del SMTP solo se registra en la consola: no detiene la API.
+  iniciarNotificaciones();
 }
 
 void arrancar();

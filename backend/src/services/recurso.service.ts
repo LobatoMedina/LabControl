@@ -5,8 +5,10 @@
  * - Consultar (catálogo): cualquier usuario autenticado. Por defecto no se listan los recursos
  *   DADO_DE_BAJA.
  * - Crear, editar y dar de baja: ENCARGADO_LAB solo en los laboratorios de su JWT y ADMINISTRADOR
- *   en todos (Conflicto 2, `tieneAlcanceLaboratorio`). El AUDITOR y el SOPORTE_TECNICO solo leen
- *   (`checkRole` en recurso.routes.ts).
+ *   en todos (Conflicto 2). (Parte 6, W15) Además se comprueba EN LA BD que el Encargado sigue
+ *   asignado y activo (`asegurarGestionLaboratorio`, laboratorio.service.ts). El AUDITOR y el
+ *   SOPORTE_TECNICO solo leen (`checkRole` en recurso.routes.ts).
+ * - Auditoría (F6.03): alta, edición y baja se registran en la misma transacción.
  * - Solo se crean recursos en laboratorios y categorías ACTIVOS.
  * - `codigoInterno` y `numeroSerie` son únicos (409).
  * - El `estado` no se edita con PUT: PRESTADO/DISPONIBLE los gestionan los préstamos (Parte 5) y
@@ -21,11 +23,11 @@
 import type { EstadoDetallePrestamo, Prisma } from '@prisma/client';
 import { prisma } from '../../prisma/prisma';
 import type { ActualizarRecursoDto, CrearRecursoDto, ListarRecursosDto } from '../dto/recurso.dto';
-import { ErrorConflicto, ErrorNoEncontrado, ErrorProhibido } from '../errors/app.error';
+import { ErrorConflicto, ErrorNoEncontrado } from '../errors/app.error';
 import type { UsuarioAutenticado } from '../types/auth.types';
-import { tieneAlcanceLaboratorio } from '../utils/rbac.util';
+import { camposEnviados, registrarAuditoria } from './auditoria.service';
 import { asegurarCategoriaActiva } from './categoria.service';
-import { asegurarLaboratorioActivo } from './laboratorio.service';
+import { asegurarGestionLaboratorio, asegurarLaboratorioActivo } from './laboratorio.service';
 
 /** Columnas que devuelve la API de un recurso, con su laboratorio y su categoría. */
 export const SELECT_RECURSO = {
@@ -59,14 +61,13 @@ const ESTADOS_DETALLE_EN_CURSO = [
 
 type ClienteDetalles = Pick<Prisma.TransactionClient, 'detallePrestamo'>;
 
-/** 403 si el laboratorio no está en el alcance del usuario (Conflicto 2). */
-function asegurarAlcance(usuario: UsuarioAutenticado, laboratorioId: number): void {
-  if (!tieneAlcanceLaboratorio(usuario, laboratorioId)) {
-    throw new ErrorProhibido(
-      'LABORATORIO_FUERA_DE_ALCANCE',
-      'Solo puede gestionar recursos de los laboratorios a su cargo.',
-    );
-  }
+/**
+ * Conflicto 2 + W15: 403 `LABORATORIO_FUERA_DE_ALCANCE` si el laboratorio no está en el JWT (sin
+ * consultar la BD) y 403 `ENCARGADO_NO_VIGENTE` si la asignación ya no está vigente en la BD o la
+ * cuenta no está ACTIVA. El ADMINISTRADOR pasa siempre.
+ */
+async function asegurarAlcance(usuario: UsuarioAutenticado, laboratorioId: number): Promise<void> {
+  await asegurarGestionLaboratorio(usuario, laboratorioId, 'recursos');
 }
 
 async function buscarRecurso(id: number): Promise<RecursoApi> {
@@ -164,8 +165,9 @@ export async function crearRecurso(
   usuario: UsuarioAutenticado,
   datos: CrearRecursoDto,
 ): Promise<RecursoApi> {
-  // Primero el alcance (sin consultar la BD): un Encargado de otro laboratorio recibe 403.
-  asegurarAlcance(usuario, datos.laboratorioId);
+  // Primero el alcance (el JWT, sin consultar la BD: un Encargado de otro laboratorio recibe 403)
+  // y después W15 (asignación vigente en la BD).
+  await asegurarAlcance(usuario, datos.laboratorioId);
   await asegurarLaboratorioActivo(datos.laboratorioId);
   await asegurarCategoriaActiva(datos.categoriaId);
   await asegurarIdentificadoresLibres({
@@ -173,21 +175,36 @@ export async function crearRecurso(
     numeroSerie: datos.numeroSerie,
   });
 
-  return prisma.recurso.create({
-    data: {
-      codigoInterno: datos.codigoInterno,
-      nombre: datos.nombre,
-      descripcion: datos.descripcion,
-      numeroSerie: datos.numeroSerie,
-      marca: datos.marca,
-      modelo: datos.modelo,
-      imagenUrl: datos.imagenUrl,
-      estado: datos.estado,
-      laboratorioId: datos.laboratorioId,
-      categoriaId: datos.categoriaId,
-      fechaAdquisicion: datos.fechaAdquisicion,
-    },
-    select: SELECT_RECURSO,
+  return prisma.$transaction(async (tx) => {
+    const recurso = await tx.recurso.create({
+      data: {
+        codigoInterno: datos.codigoInterno,
+        nombre: datos.nombre,
+        descripcion: datos.descripcion,
+        numeroSerie: datos.numeroSerie,
+        marca: datos.marca,
+        modelo: datos.modelo,
+        imagenUrl: datos.imagenUrl,
+        estado: datos.estado,
+        laboratorioId: datos.laboratorioId,
+        categoriaId: datos.categoriaId,
+        fechaAdquisicion: datos.fechaAdquisicion,
+      },
+      select: SELECT_RECURSO,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: usuario.id,
+      accion: 'RECURSO_CREADO',
+      entidad: 'RECURSO',
+      entidadId: recurso.id,
+      detalles: {
+        codigoInterno: recurso.codigoInterno,
+        laboratorioId: recurso.laboratorioId,
+        categoriaId: recurso.categoriaId,
+        estado: recurso.estado,
+      },
+    });
+    return recurso;
   });
 }
 
@@ -198,15 +215,17 @@ export async function actualizarRecurso(
   datos: ActualizarRecursoDto,
 ): Promise<RecursoApi> {
   const actual = await buscarRecurso(id);
-  asegurarAlcance(usuario, actual.laboratorioId);
+  await asegurarAlcance(usuario, actual.laboratorioId);
   if (actual.estado === 'DADO_DE_BAJA') {
     throw new ErrorConflicto('RECURSO_DADO_DE_BAJA', 'Un recurso dado de baja no se puede editar.');
   }
 
   const nuevoLaboratorioId = datos.laboratorioId;
-  if (nuevoLaboratorioId !== undefined && nuevoLaboratorioId !== actual.laboratorioId) {
-    // También hace falta alcance sobre el laboratorio de destino.
-    asegurarAlcance(usuario, nuevoLaboratorioId);
+  const cambiaLaboratorio =
+    nuevoLaboratorioId !== undefined && nuevoLaboratorioId !== actual.laboratorioId;
+  if (nuevoLaboratorioId !== undefined && cambiaLaboratorio) {
+    // También hace falta alcance (y asignación vigente) sobre el laboratorio de destino.
+    await asegurarAlcance(usuario, nuevoLaboratorioId);
     await asegurarLaboratorioActivo(nuevoLaboratorioId);
     const enCurso = await buscarDetallesEnCurso(prisma, id);
     if (enCurso.length > 0 || actual.estado === 'PRESTADO') {
@@ -225,21 +244,37 @@ export async function actualizarRecurso(
     id,
   );
 
-  return prisma.recurso.update({
-    where: { id },
-    data: {
-      codigoInterno: datos.codigoInterno,
-      nombre: datos.nombre,
-      descripcion: datos.descripcion,
-      numeroSerie: datos.numeroSerie,
-      marca: datos.marca,
-      modelo: datos.modelo,
-      imagenUrl: datos.imagenUrl,
-      laboratorioId: datos.laboratorioId,
-      categoriaId: datos.categoriaId,
-      fechaAdquisicion: datos.fechaAdquisicion,
-    },
-    select: SELECT_RECURSO,
+  return prisma.$transaction(async (tx) => {
+    const recurso = await tx.recurso.update({
+      where: { id },
+      data: {
+        codigoInterno: datos.codigoInterno,
+        nombre: datos.nombre,
+        descripcion: datos.descripcion,
+        numeroSerie: datos.numeroSerie,
+        marca: datos.marca,
+        modelo: datos.modelo,
+        imagenUrl: datos.imagenUrl,
+        laboratorioId: datos.laboratorioId,
+        categoriaId: datos.categoriaId,
+        fechaAdquisicion: datos.fechaAdquisicion,
+      },
+      select: SELECT_RECURSO,
+    });
+    await registrarAuditoria(tx, {
+      usuarioId: usuario.id,
+      accion: 'RECURSO_ACTUALIZADO',
+      entidad: 'RECURSO',
+      entidadId: id,
+      detalles: cambiaLaboratorio
+        ? {
+            campos: camposEnviados(datos),
+            laboratorioAnterior: actual.laboratorioId,
+            laboratorioNuevo: nuevoLaboratorioId ?? null,
+          }
+        : { campos: camposEnviados(datos) },
+    });
+    return recurso;
   });
 }
 
@@ -253,7 +288,7 @@ export async function darDeBajaRecurso(
   motivo: string,
 ): Promise<RecursoApi> {
   const actual = await buscarRecurso(id);
-  asegurarAlcance(usuario, actual.laboratorioId);
+  await asegurarAlcance(usuario, actual.laboratorioId);
   if (actual.estado === 'DADO_DE_BAJA') {
     throw new ErrorConflicto('RECURSO_YA_DADO_DE_BAJA', 'El recurso ya está dado de baja.');
   }
@@ -276,10 +311,23 @@ export async function darDeBajaRecurso(
       );
     }
 
-    return tx.recurso.update({
+    const recurso = await tx.recurso.update({
       where: { id },
       data: { estado: 'DADO_DE_BAJA', fechaBaja: new Date(), motivoBaja: motivo },
       select: SELECT_RECURSO,
     });
+    await registrarAuditoria(tx, {
+      usuarioId: usuario.id,
+      accion: 'RECURSO_DADO_DE_BAJA',
+      entidad: 'RECURSO',
+      entidadId: id,
+      detalles: {
+        codigoInterno: actual.codigoInterno,
+        laboratorioId: actual.laboratorioId,
+        estadoAnterior: actual.estado,
+        motivo,
+      },
+    });
+    return recurso;
   });
 }

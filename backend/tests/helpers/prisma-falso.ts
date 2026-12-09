@@ -55,6 +55,9 @@ export function crearPrismaFalso() {
     mora: modeloFalso(),
     incidencia: modeloFalso(),
     configuracionSistema: modeloFalso(),
+    // Parte 6 (F6.03): los servicios escriben con `tx.auditoria.createMany` (registrarAuditorias).
+    // Sin implementación devuelve `undefined`, que basta para los tests que no la comprueban.
+    auditoria: { ...modeloFalso(), createMany: vi.fn() },
     $transaction: vi.fn(),
   };
 }
@@ -68,4 +71,17 @@ export type PrismaFalso = ReturnType<typeof crearPrismaFalso>;
 export function reiniciarPrismaFalso(db: PrismaFalso): void {
   vi.resetAllMocks();
   db.$transaction.mockImplementation(async (fn: (tx: PrismaFalso) => unknown) => fn(db));
+}
+
+/** Entradas escritas en la bitácora (todas las llamadas a `auditoria.createMany`, aplanadas). */
+export function entradasAuditoria(db: PrismaFalso): Array<Record<string, unknown>> {
+  const llamadas = db.auditoria.createMany.mock.calls as unknown as Array<
+    [{ data: Array<Record<string, unknown>> }]
+  >;
+  return llamadas.flatMap(([argumentos]) => argumentos.data);
+}
+
+/** Acciones registradas en la bitácora, en orden. */
+export function accionesAuditadas(db: PrismaFalso): unknown[] {
+  return entradasAuditoria(db).map((entrada) => entrada.accion);
 }

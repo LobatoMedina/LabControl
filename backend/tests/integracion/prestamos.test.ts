@@ -365,7 +365,7 @@ describe('E5.03 — devolución y mora contra PostgreSQL', () => {
 
     await expect(solicitarOtro()).rejects.toMatchObject({ estado: 400, codigo: 'USUARIO_CON_MORA' });
 
-    const resuelta = await resolverMora(prestamo.id, { estado: 'PAGADA' });
+    const resuelta = await resolverMora(prestamo.id, { estado: 'PAGADA' }, administrador.id);
     expect(resuelta.estado).toBe('PAGADA');
     expect(resuelta.fechaResolucion).toBeInstanceOf(Date);
 

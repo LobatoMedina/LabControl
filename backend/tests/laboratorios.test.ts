@@ -19,7 +19,12 @@ import {
   filaUsuario,
   USUARIOS,
 } from './helpers/fabricas';
-import { reiniciarPrismaFalso, type PrismaFalso } from './helpers/prisma-falso';
+import {
+  accionesAuditadas,
+  entradasAuditoria,
+  reiniciarPrismaFalso,
+  type PrismaFalso,
+} from './helpers/prisma-falso';
 
 const db = prisma as unknown as PrismaFalso;
 const ADMIN = bearer(USUARIOS.administrador);
@@ -199,6 +204,15 @@ describe('PUT y DELETE /api/laboratorios/:id (solo Administrador)', () => {
     expect(cierre.where).toEqual({ laboratorioId: 2, fechaFin: null });
     expect(cierre.data.fechaFin).toBeInstanceOf(Date);
     expect(db.laboratorio.update.mock.calls[0]![0].data).toMatchObject({ activo: false });
+    // F6.03: desactivación auditada a nombre del Administrador, con las asignaciones cerradas.
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 5,
+        accion: 'LABORATORIO_DESACTIVADO',
+        entidadId: '2',
+        detalles: { campos: ['activo'], asignacionesCerradas: 1 },
+      }),
+    ]);
   });
 
   it('un Encargado no puede editar laboratorios (403)', async () => {
@@ -231,6 +245,15 @@ describe('Encargados: /api/laboratorios/:laboratorioId/encargados', () => {
       laboratorioId: 1,
       usuarioId: 9,
     });
+    expect(entradasAuditoria(db)).toEqual([
+      expect.objectContaining({
+        usuarioId: 5,
+        accion: 'ENCARGADO_ASIGNADO',
+        entidad: 'LABORATORIO_ENCARGADO',
+        entidadId: '7',
+        detalles: { laboratorioId: 1, encargadoId: 9 },
+      }),
+    ]);
   });
 
   it('rechaza a un usuario sin el rol ENCARGADO_LAB (400)', async () => {
@@ -363,6 +386,13 @@ describe('Encargados: /api/laboratorios/:laboratorioId/encargados', () => {
     expect(db.laboratorioEncargado.create.mock.calls[0]![0].data).toEqual({
       laboratorioId: 1,
       usuarioId: 4,
+    });
+    expect(accionesAuditadas(db)).toEqual(['ENCARGADO_SUSTITUIDO']);
+    expect(entradasAuditoria(db)[0]!.detalles).toEqual({
+      laboratorioId: 1,
+      salienteId: 3,
+      sustitutoId: 4,
+      asignacionCerradaId: 1,
     });
   });
 
