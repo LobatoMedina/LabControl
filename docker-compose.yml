@@ -18,16 +18,11 @@ services:
   # ---------------------------------------------------------------------------
   db:
     image: postgres:16-alpine
-    container_name: unihelp-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-unihelp}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (copia .env.example)}
       POSTGRES_DB: ${POSTGRES_DB:-unihelp}
-    ports:
-      # Puerto del HOST configurable (DB_HOST_PORT) para evitar choques con otro Postgres.
-      # Los contenedores se conectan por la red interna (db:5432), no usan este puerto.
-      - '${DB_HOST_PORT:-5432}:5432'
     volumes:
       - db_datos:/var/lib/postgresql/data
       # Scripts que se ejecutan SOLO al inicializar un volumen vacío (crea unihelp_shadow).
@@ -39,7 +34,7 @@ services:
       retries: 10
       start_period: 10s
     networks:
-      - unihelp
+      - interna
 
   # ---------------------------------------------------------------------------
   # Backend: Node 22 + Express + Prisma (etapa "desarrollo" con recarga en caliente)
@@ -50,7 +45,6 @@ services:
       context: .
       dockerfile: docker/Dockerfile.backend
       target: desarrollo
-    container_name: unihelp-backend
     restart: unless-stopped
     env_file:
       - .env
@@ -65,8 +59,8 @@ services:
       # F6.02: en desarrollo los correos van a Mailpit (servicio "mailpit"), no a un SMTP real.
       SMTP_HOST: mailpit
       SMTP_PORT: '1025'
-    ports:
-      - '${PUERTO:-3000}:${PUERTO:-3000}'
+    expose:
+      - '${PUERTO:-3000}'
     volumes:
       # Código montado para desarrollo...
       - ./backend:/app
@@ -85,7 +79,7 @@ services:
       retries: 5
       start_period: 60s
     networks:
-      - unihelp
+      - interna
 
   # ---------------------------------------------------------------------------
   # Mailpit (F6.02): servidor SMTP de pruebas. Recibe todos los correos del backend
@@ -93,13 +87,12 @@ services:
   # ---------------------------------------------------------------------------
   mailpit:
     image: axllent/mailpit:latest
-    container_name: unihelp-mailpit
     restart: unless-stopped
-    ports:
-      - '1025:1025'
-      - '8025:8025'
+    expose:
+      - '1025'
+      - '8025'
     networks:
-      - unihelp
+      - interna
 
   # ---------------------------------------------------------------------------
   # Frontend: React + Vite (dev server en el puerto 5173)
@@ -110,7 +103,6 @@ services:
       context: .
       dockerfile: docker/Dockerfile.frontend
       target: desarrollo
-    container_name: unihelp-frontend
     restart: unless-stopped
     environment:
       NODE_ENV: development
@@ -119,18 +111,25 @@ services:
       VITE_PROXY_TARGET: http://backend:${PUERTO:-3000}
       CHOKIDAR_USEPOLLING: 'true'
     ports:
-      - '5173:5173'
+      - '${FRONTEND_HOST_PORT:-5173}:5173'
     volumes:
       - ./frontend:/app
       - /app/node_modules
     depends_on:
       - backend
     networks:
-      - unihelp
+      - interna
+      - publica
 
 networks:
-  unihelp:
-    name: unihelp-red
+  # Red PRIVADA (db, backend, mailpit, frontend): internal=true -> sin Internet ni puertos al host.
+  interna:
+    name: unihelp-interna
+    driver: bridge
+    internal: true
+  # Bridge con Internet: SOLO el frontend (unico punto expuesto).
+  publica:
+    name: unihelp-publica
     driver: bridge
 
 volumes:
