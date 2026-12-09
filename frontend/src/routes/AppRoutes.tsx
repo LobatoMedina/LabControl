@@ -1,14 +1,22 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/layout/Layout';
+import { SolicitudProvider } from '../contexts/SolicitudContext';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { InicioPage } from '../pages/InicioPage';
 import { PerfilPage } from '../pages/PerfilPage';
 import { UsuariosAdminPage } from '../pages/UsuariosAdminPage';
+import { CatalogoPage } from '../pages/CatalogoPage';
+import { SolicitarPrestamoPage } from '../pages/SolicitarPrestamoPage';
+import { MisPrestamosPage } from '../pages/MisPrestamosPage';
 import { NoAutorizadoPage } from '../pages/NoAutorizadoPage';
+import { ROLES_SOLICITANTES } from '../utils/roles';
 import { RutaProtegida } from './RutaProtegida';
 
-/** Mapa de rutas de la aplicación. Las rutas protegidas comparten el `Layout` con la navegación. */
+/**
+ * Mapa de rutas de la aplicación. Las rutas protegidas comparten el `Layout` con la navegación y el
+ * `SolicitudProvider` (la selección del catálogo se pierde al cerrar sesión).
+ */
 export function AppRoutes() {
   return (
     <Routes>
@@ -19,12 +27,32 @@ export function AppRoutes() {
       <Route
         element={
           <RutaProtegida>
-            <Layout />
+            <SolicitudProvider>
+              <Layout />
+            </SolicitudProvider>
           </RutaProtegida>
         }
       >
         <Route path="/inicio" element={<InicioPage />} />
         <Route path="/perfil" element={<PerfilPage />} />
+        <Route path="/catalogo" element={<CatalogoPage />} />
+        {/* checkRoleEstricto en el backend: el ADMINISTRADOR no solicita préstamos. */}
+        <Route
+          path="/prestamos/solicitar"
+          element={
+            <RutaProtegida roles={ROLES_SOLICITANTES} estricto>
+              <SolicitarPrestamoPage />
+            </RutaProtegida>
+          }
+        />
+        <Route
+          path="/mis-prestamos"
+          element={
+            <RutaProtegida roles={ROLES_SOLICITANTES} estricto>
+              <MisPrestamosPage />
+            </RutaProtegida>
+          }
+        />
         <Route
           path="/admin/usuarios"
           element={

@@ -38,7 +38,7 @@ export const ROLES_EDITAN_PERFIL: RolCodigo[] = [
  * Espejo de `checkRole` del backend: el ADMINISTRADOR pasa cualquier comprobación de rol.
  * La UI solo oculta o redirige; el backend vuelve a validar cada petición.
  */
-export function tieneAlgunRol(usuario: PerfilUsuario | null, roles: RolCodigo[]): boolean {
+export function tieneAlgunRol(usuario: PerfilUsuario | null, roles: readonly RolCodigo[]): boolean {
   if (!usuario) {
     return false;
   }
@@ -46,6 +46,31 @@ export function tieneAlgunRol(usuario: PerfilUsuario | null, roles: RolCodigo[])
     return true;
   }
   return roles.some((rol) => usuario.roles.includes(rol));
+}
+
+/**
+ * Espejo de `checkRoleEstricto` del backend: el ADMINISTRADOR **no** pasa por ser administrador;
+ * hace falta tener alguno de los roles indicados.
+ */
+export function tieneRolEstricto(usuario: PerfilUsuario | null, roles: readonly RolCodigo[]): boolean {
+  return usuario !== null && roles.some((rol) => usuario.roles.includes(rol));
+}
+
+/** Roles con los que se puede solicitar un préstamo (ROLES_SOLICITANTES del backend). */
+export const ROLES_SOLICITANTES = ['ESTUDIANTE', 'DOCENTE'] as const satisfies readonly RolCodigo[];
+export type RolSolicitante = (typeof ROLES_SOLICITANTES)[number];
+
+/** Roles solicitantes que tiene el usuario (puede tener los dos: Conflicto 3). */
+export function rolesSolicitantesDe(usuario: PerfilUsuario | null): RolSolicitante[] {
+  if (!usuario) {
+    return [];
+  }
+  return ROLES_SOLICITANTES.filter((rol) => usuario.roles.includes(rol));
+}
+
+/** Solo los Estudiantes y Docentes solicitan préstamos; el ADMINISTRADOR no (decisión 19). */
+export function puedeSolicitar(usuario: PerfilUsuario | null): boolean {
+  return rolesSolicitantesDe(usuario).length > 0;
 }
 
 export function nombreCompleto(usuario: Pick<PerfilUsuario, 'nombre' | 'apellido'>): string {

@@ -20,6 +20,14 @@ function renderizarEn(ruta: string, usuario: ReturnType<typeof crearPerfil> | nu
               </RutaProtegida>
             }
           />
+          <Route
+            path="/prestamos/solicitar"
+            element={
+              <RutaProtegida roles={['ESTUDIANTE', 'DOCENTE']} estricto>
+                <p>Contenido de solicitud</p>
+              </RutaProtegida>
+            }
+          />
         </Routes>
       </MemoryRouter>
     </AuthContext.Provider>,
@@ -45,6 +53,19 @@ describe('RutaProtegida', () => {
     renderizarEn('/admin/usuarios', crearPerfil({ roles: ['ADMINISTRADOR'] }));
 
     expect(screen.getByText('Contenido de administración')).toBeInTheDocument();
+  });
+
+  it('una ruta estricta deja pasar a un Estudiante o Docente', () => {
+    renderizarEn('/prestamos/solicitar', crearPerfil({ roles: ['DOCENTE'] }));
+
+    expect(screen.getByText('Contenido de solicitud')).toBeInTheDocument();
+  });
+
+  it('una ruta estricta no deja pasar al Administrador (no solicita préstamos)', () => {
+    renderizarEn('/prestamos/solicitar', crearPerfil({ roles: ['ADMINISTRADOR'] }));
+
+    expect(screen.getByText('Sin acceso')).toBeInTheDocument();
+    expect(screen.queryByText('Contenido de solicitud')).not.toBeInTheDocument();
   });
 
   it('mientras se recupera la sesión muestra un estado de carga, sin redirigir', () => {

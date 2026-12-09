@@ -33,8 +33,26 @@ Tipografía: `font-display` (Georgia, serif) para títulos; `font-sans` (sistema
 | `Cargando` | Estado de carga (`role="status"`) |
 | `Modal` | Diálogo con `aria-modal`, cierre con Escape y botón de cerrar |
 | `Paginacion` | Controles anterior/siguiente con el `meta` de la API |
+| `Insignia` | (Parte 8) Etiqueta de estado con tono `neutro`, `exito`, `aviso`, `error` o `primario`. Siempre lleva texto |
 
 Clases de `frontend/src/styles/index.css`: `.btn-primario`, `.btn-secundario`, `.btn-peligro`, `.campo` y `.tarjeta`.
+
+## 3.1. Estados de dominio (`frontend/src/utils/estados.ts`)
+
+Un solo lugar define las etiquetas en español y el tono de cada estado; las partes 9 y 10 lo reutilizan.
+
+| Estado | Etiqueta | Tono |
+|---|---|---|
+| Recurso `DISPONIBLE` / `PRESTADO` / `EN_REPARACION` / `PERDIDO` / `DADO_DE_BAJA` | Disponible / Prestado / En reparación / Perdido / Dado de baja | exito / aviso / aviso / error / neutro |
+| Préstamo `PENDIENTE` / `ACTIVO` / `VENCIDO` / `COMPLETADO` / `RECHAZADO` / `CANCELADO` | Pendiente / Activo / Vencido / Completado / Rechazado / Cancelado | aviso / primario / **error** / exito / neutro / neutro |
+| Mora `PENDIENTE` / `PAGADA` / `CONDONADA` | Pendiente de pago / Pagada / Condonada | texto en bloque `aviso` |
+
+## 3.2. Patrones de tarjeta (Parte 8)
+
+- **Tarjeta de recurso** (`RecursoCard`): `<article>` con `aria-labelledby`, imagen a sangre (`tarjeta p-0 overflow-hidden`) o inicial sobre `bg-papel-oscuro` si no hay imagen, y la acción principal al pie (`mt-auto`). La tarjeta seleccionada lleva `border-primario`.
+- **Tarjeta de préstamo** (`PrestamoCard`): resumen siempre visible y detalle bajo un botón con `aria-expanded`. Un préstamo **vencido** usa `border-2 border-error`, la insignia "Vencido" y una frase que explica qué debe hacer el usuario: el color refuerza el texto, no lo sustituye.
+- **Barra de solicitud en curso**: `<aside aria-label>` con `.tarjeta border-primario` y el enlace principal a la derecha.
+- **Pasos de un formulario** (solicitud): edición → resumen → confirmación, con "Volver a editar" que conserva lo escrito.
 
 ## 4. Reglas
 

@@ -1,6 +1,12 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { ETIQUETAS_ESTADO, ETIQUETAS_ROL, nombreCompleto, tieneAlgunRol } from '../utils/roles';
+import {
+  ETIQUETAS_ESTADO,
+  ETIQUETAS_ROL,
+  nombreCompleto,
+  puedeSolicitar,
+  tieneAlgunRol,
+} from '../utils/roles';
 
 export function InicioPage() {
   const { usuario } = useAuth();
@@ -26,6 +32,22 @@ export function InicioPage() {
           ))}
         </ul>
       </div>
+
+      <Link to="/catalogo" className="tarjeta block transition hover:border-primario">
+        <h2 className="text-xl">Catálogo de recursos</h2>
+        <p className="mt-2 text-sm text-silenciado">
+          Consulta los equipos de los laboratorios y su disponibilidad.
+        </p>
+      </Link>
+
+      {puedeSolicitar(usuario) && (
+        <Link to="/mis-prestamos" className="tarjeta block transition hover:border-primario">
+          <h2 className="text-xl">Mis préstamos</h2>
+          <p className="mt-2 text-sm text-silenciado">
+            Revisa el estado de tus solicitudes y devoluciones.
+          </p>
+        </Link>
+      )}
 
       <Link to="/perfil" className="tarjeta block transition hover:border-primario">
         <h2 className="text-xl">Mi perfil</h2>

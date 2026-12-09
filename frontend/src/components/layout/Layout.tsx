@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { useSolicitud } from '../../hooks/useSolicitud';
 import { Boton } from '../comun/Boton';
-import { nombreCompleto, tieneAlgunRol } from '../../utils/roles';
+import { nombreCompleto, puedeSolicitar, tieneAlgunRol } from '../../utils/roles';
 
 interface EnlaceNavegacion {
   to: string;
@@ -11,12 +12,20 @@ interface EnlaceNavegacion {
 /** Cabecera con navegación y cuerpo de las rutas protegidas. */
 export function Layout() {
   const { usuario, cerrarSesion } = useAuth();
+  const { recursos } = useSolicitud();
   const navigate = useNavigate();
 
   const enlaces: EnlaceNavegacion[] = [
     { to: '/inicio', texto: 'Inicio' },
-    { to: '/perfil', texto: 'Mi perfil' },
+    { to: '/catalogo', texto: 'Catálogo' },
   ];
+  if (puedeSolicitar(usuario)) {
+    enlaces.push({ to: '/mis-prestamos', texto: 'Mis préstamos' });
+    if (recursos.length > 0) {
+      enlaces.push({ to: '/prestamos/solicitar', texto: `Mi solicitud (${recursos.length})` });
+    }
+  }
+  enlaces.push({ to: '/perfil', texto: 'Mi perfil' });
   if (tieneAlgunRol(usuario, ['ADMINISTRADOR'])) {
     enlaces.push({ to: '/admin/usuarios', texto: 'Usuarios' });
   }
